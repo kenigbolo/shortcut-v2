@@ -1,13 +1,8 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { Role } from '@prisma/client';
-import { Roles } from './decorators/roles.decorator.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
-import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
-import { CurrentUser } from './decorators/current-user.decorator.js';
 import { Public } from './decorators/public.decorator.js';
 import { getCookie, REFRESH_NAMES } from './guards/jwt-auth.guard.js';
 
@@ -75,22 +70,4 @@ export class AuthController {
   }
 }
 
-@Controller('users')
-export class UsersController {
-  constructor(private readonly prisma: PrismaService) {}
 
-  @Get('me')
-  @UseGuards(JwtAuthGuard)
-  async me(@CurrentUser() user: any) {
-    const dbUser = await this.prisma.user.findUnique({ where: { id: user.id } });
-    if (!dbUser) return null;
-    const { passwordHash: _passwordHash, ...rest } = dbUser as any;
-    return rest;
-  }
-
-  @Roles(Role.ADMIN)
-  @Get('admin-only')
-  adminOnly() {
-    return { ok: true };
-  }
-}
