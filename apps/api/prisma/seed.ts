@@ -1,8 +1,8 @@
+import { pathToFileURL } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 
-const prisma = new PrismaClient();
-
-const ports = [
+/** European short-sea/bulk ports used for local development and tests. */
+export const ports = [
   { name: 'Rotterdam', country: 'Netherlands', lat: 51.9225, lon: 4.47917 },
   { name: 'Antwerp', country: 'Belgium', lat: 51.2194, lon: 4.4025 },
   { name: 'Hamburg', country: 'Germany', lat: 53.5511, lon: 9.9937 },
@@ -29,15 +29,25 @@ const ports = [
   { name: 'Zeebrugge', country: 'Belgium', lat: 51.3333, lon: 3.2069 },
 ];
 
-async function main() {
-  await prisma.port.createMany({ data: ports, skipDuplicates: true });
+/**
+ * Idempotent seed: `skipDuplicates` makes repeat runs a no-op because
+ * `Port.name` is unique.
+ */
+export async function seedPorts(prisma: Pick<PrismaClient, 'port'>) {
+  return prisma.port.createMany({ data: ports, skipDuplicates: true });
 }
 
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+const isEntrypoint =
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isEntrypoint) {
+  const prisma = new PrismaClient();
+  seedPorts(prisma)
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

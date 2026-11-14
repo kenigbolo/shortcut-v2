@@ -7,7 +7,17 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 
 @Module({
-  imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 10 }])],
+  imports: [
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 10,
+        // E2E suites issue many requests from a single IP; throttling is not
+        // what they exercise, and Vitest sets NODE_ENV=test.
+        skipIf: () => process.env.NODE_ENV === 'test',
+      },
+    ]),
+  ],
   controllers: [AuthController],
   providers: [
     AuthService,
