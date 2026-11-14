@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CARGO_OWNER
+  SHIP_OWNER
+  BROKER
+  ADMIN
+}
+
+model User {
+  id            String             @id @default(cuid())
+  email         String             @unique
+  username      String             @unique
+  passwordHash  String
+  role          Role
+  verified      Boolean            @default(false)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  cargoProfile  CargoOwnerProfile?
+  shipProfile   ShipOwnerProfile?
+  brokerProfile BrokerProfile?
+  refreshTokens RefreshToken[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model CargoOwnerProfile {
+  id        String @id @default(cuid())
+  userId    String @unique
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName String
+  lastName  String
+  phone     String?
+  country   String?
+  company   String?
+}
+
+model ShipOwnerProfile {
+  id             String  @id @default(cuid())
+  userId         String  @unique
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName      String
+  lastName       String
+  phone          String?
+  country        String?
+  company        String?
+  companyName    String?
+  companyAddress String?
+}
+
+model BrokerProfile {
+  id        String @id @default(cuid())
+  userId    String @unique
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName String
+  lastName  String
+  phone     String?
+  country   String?
+  company   String?
+}
+
+model Port {
+  id      String @id @default(cuid())
+  name    String @unique
+  country String
+  lat     Float
+  lon     Float
+}
