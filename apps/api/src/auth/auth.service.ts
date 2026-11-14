@@ -26,6 +26,8 @@ export class AuthService {
     role: Role;
     profile?: any;
   }): Promise<User & TokenPair> {
+    const allowed: Role[] = [Role.CARGO_OWNER, Role.SHIP_OWNER, Role.BROKER];
+    if (!allowed.includes(dto.role)) throw new UnauthorizedException();
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_COST);
     let user: User;
     try {
@@ -78,8 +80,10 @@ export class AuthService {
   }
 
   async issueTokens(user: User): Promise<TokenPair> {
-    const accessSecret = process.env.JWT_ACCESS_SECRET || 'change-me-access';
-    const refreshSecret = process.env.JWT_REFRESH_SECRET || 'change-me-refresh';
+    const accessSecret = process.env.JWT_ACCESS_SECRET;
+    if (!accessSecret) throw new Error('JWT_ACCESS_SECRET not set');
+    const refreshSecret = process.env.JWT_REFRESH_SECRET;
+    if (!refreshSecret) throw new Error('JWT_REFRESH_SECRET not set');
     const accessToken = jwt.sign({ sub: user.id, role: user.role, email: user.email, type: 'access', jti: crypto.randomUUID() }, accessSecret, { expiresIn: ACCESS_TTL });
     const refreshToken = jwt.sign({ sub: user.id, type: 'refresh', jti: crypto.randomUUID() }, refreshSecret, { expiresIn: REFRESH_TTL });
     const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
@@ -90,7 +94,8 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string): Promise<TokenPair> {
-    const refreshSecret = process.env.JWT_REFRESH_SECRET || 'change-me-refresh';
+    const refreshSecret = process.env.JWT_REFRESH_SECRET;
+    if (!refreshSecret) throw new Error('JWT_REFRESH_SECRET not set');
     let payload: any;
     try {
       payload = jwt.verify(refreshToken, refreshSecret);
@@ -98,13 +103,35 @@ export class AuthService {
       throw new UnauthorizedException();
     }
     if (payload?.type !== 'refresh') throw new UnauthorizedException();
+
     const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
-    if (!stored || stored.revoked || stored.expiresAt < new Date()) {
+    if (!stored || stored.expiresAt < new Date()) {
       throw new UnauthorizedException();
     }
-    // rotate: revoke old
-    await this.prisma.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } });
+    if (stored.userId !== payload.sub) {
+      throw new UnauthorizedException();
+    }
+    if (stored.revoked) {
+      // reuse detection: revoke all tokens for user
+      await this.prisma.refreshToken.updateMany({ where: { userId: stored.userId }, data: { revoked: true } });
+      throw new UnauthorizedException();
+    }
+    // conditional revoke
+    const result = await this.prisma.refreshToken.updateMany({
+      where: { id: stored.id, revoked: false },
+      data: { revoked: true },
+    });
+    if (result.count === 0) {
+      await this.prisma.refreshToken.updateMany({ where: { userId: stored.userId }, data: { revoked: true } });
+      throw new UnauthorizedException();
+    }
+
+    // cleanup expired revoked rows (best-effort)
+    await this.prisma.refreshToken.deleteMany({
+      where: { expiresAt: { lt: new Date() }, revoked: true },
+    });
+
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user) throw new UnauthorizedException();
     return this.issueTokens(user);
@@ -114,10 +141,12 @@ export class AuthService {
     if (!refreshToken) return;
     const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
     await this.prisma.refreshToken.updateMany({ where: { tokenHash }, data: { revoked: true } });
+    await this.prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: new Date() }, revoked: true } });
   }
 
   async validateAccessToken(token: string): Promise<any> {
-    const accessSecret = process.env.JWT_ACCESS_SECRET || 'change-me-access';
+    const accessSecret = process.env.JWT_ACCESS_SECRET;
+    if (!accessSecret) throw new Error('JWT_ACCESS_SECRET not set');
     return jwt.verify(token, accessSecret);
   }
 }

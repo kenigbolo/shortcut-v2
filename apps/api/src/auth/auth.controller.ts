@@ -2,16 +2,20 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nes
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { Role } from '@prisma/client';
+import { Roles } from './decorators/roles.decorator.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
+import { Public } from './decorators/public.decorator.js';
 import { getCookie, REFRESH_NAMES } from './guards/jwt-auth.guard.js';
 
-const isProd = process.env.NODE_ENV === 'production';
+const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+const isProd = !isDev;
 
 function setAuthCookies(res: Response, accessToken: string, refreshToken: string) {
-  const base = { httpOnly: true, secure: isProd, sameSite: 'lax' as const, path: '/' };
+  const base = { httpOnly: true, secure: isProd, sameSite: 'strict' as const, path: '/' };
   res.cookie('access_token', accessToken, { ...base, maxAge: 15 * 60 * 1000 });
   res.cookie('accessToken', accessToken, { ...base, maxAge: 15 * 60 * 1000 });
   res.cookie('token', accessToken, { ...base, maxAge: 15 * 60 * 1000 });
@@ -22,7 +26,7 @@ function setAuthCookies(res: Response, accessToken: string, refreshToken: string
 }
 
 function clearAuthCookies(res: Response) {
-  const base = { httpOnly: true, secure: isProd, sameSite: 'lax' as const, path: '/' };
+  const base = { httpOnly: true, secure: isProd, sameSite: 'strict' as const, path: '/' };
   for (const n of ['access_token','accessToken','access','token','jwt']) res.clearCookie(n, base);
   for (const n of ['refresh_token','refreshToken','refresh']) res.clearCookie(n, base);
 }
@@ -31,6 +35,7 @@ function clearAuthCookies(res: Response) {
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  @Public()
   @Post('register')
   async register(@Body() dto: RegisterDto, @Res({ passthrough: true }) res: Response) {
     const result: any = await this.auth.register(dto as any);
@@ -39,6 +44,7 @@ export class AuthController {
     return { ...rest, id: result.id };
   }
 
+  @Public()
   @Post('login')
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
@@ -48,6 +54,7 @@ export class AuthController {
     return rest;
   }
 
+  @Public()
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -57,6 +64,7 @@ export class AuthController {
     return { ok: true };
   }
 
+  @Public()
   @Post('logout')
   @HttpCode(200)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -78,5 +86,11 @@ export class UsersController {
     if (!dbUser) return null;
     const { passwordHash: _passwordHash, ...rest } = dbUser as any;
     return rest;
+  }
+
+  @Roles(Role.ADMIN)
+  @Get('admin-only')
+  adminOnly() {
+    return { ok: true };
   }
 }

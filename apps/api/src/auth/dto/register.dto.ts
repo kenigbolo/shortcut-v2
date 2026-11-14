@@ -1,4 +1,4 @@
-import { IsEmail, IsEnum, IsOptional, IsString, MinLength, ValidateNested } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Role } from '@prisma/client';
 
@@ -42,7 +42,7 @@ export class RegisterDto {
   @MinLength(8)
   password!: string;
 
-  @IsEnum(Role)
+  @IsIn([Role.CARGO_OWNER, Role.SHIP_OWNER, Role.BROKER])
   role!: Role;
 
   @IsOptional()

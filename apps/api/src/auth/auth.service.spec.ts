@@ -40,4 +40,8 @@ describe('AuthService', () => {
     await service.register({ email: 'a@b.com', username: 'alice', password: 'Password1!', role: Role.CARGO_OWNER, profile: { firstName: 'A', lastName: 'B' } });
     await expect(service.register({ email: 'a2@b.com', username: 'alice', password: 'Password1!', role: Role.CARGO_OWNER, profile: { firstName: 'A', lastName: 'B' } })).rejects.toThrow();
   });
+
+  it('rejects admin role registration', async () => {
+    await expect(service.register({ email: 'adm@b.com', username: 'adm', password: 'Password1!', role: Role.ADMIN as any, profile: { firstName: 'A', lastName: 'B' } })).rejects.toThrow();
+  });
 });
