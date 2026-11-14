@@ -127,7 +127,19 @@ Response: `{ utilization_pct, ballast_avoided_teu_or_t, co2_kg_per_tonne_mile, s
 - Versioned (`/v1/score`); contract tested in CI with golden fixtures.
 - Fallback: if optimizer is down, listing still works with score = null + "score pending".
 
-## 12. Security
+## 12. Visual & UX direction (binding)
+
+The app must feel **modern and sleek**, not a Bootstrap-era admin panel:
+
+- **Design language:** clean, spacious, high-contrast; a calm maritime palette (deep navy/ink, sea-teal accent, warm sand neutrals) with a light default and a polished dark mode.
+- **Type & spacing:** one modern geometric/grotesk UI face (e.g. Inter or Geist), clear hierarchy, generous whitespace, 8px spacing scale, consistent radii (12–16px) and soft shadows.
+- **Components:** shadcn-vue (or equivalent headless primitives) styled with Tailwind; no raw Bootstrap/jQuery. Accessible focus states, keyboard nav, reduced-motion support.
+- **Motion:** purposeful micro-interactions only (page/route transitions, bid updates, score reveals); 150–250ms easing; never gratuitous.
+- **Data viz:** utilization and CO₂ scores rendered as clear, legible gauges/bars with plain-language explanations — not decorative.
+- **Responsive:** mobile-first; usable at 360px; touch targets ≥ 44px.
+- **Quality bar:** Lighthouse ≥ 90 for accessibility/best practices, no layout shift, skeleton loading states instead of spinners where sensible.
+
+## 13. Security
 
 - bcrypt (cost ≥ 12) for passwords; never compare digests.
 - JWT access (short TTL) + refresh tokens (rotated, stored hashed).
@@ -137,21 +149,21 @@ Response: `{ utilization_pct, ballast_avoided_teu_or_t, co2_kg_per_tonne_mile, s
 - Rate limiting, CORS allowlist, helmet, secure cookies where used, CSRF for cookie flows.
 - Secrets via env; no secrets in repo; `.env.example` committed.
 
-## 13. Testing strategy
+## 14. Testing strategy
 
 - NestJS: unit (services) + integration (Prisma test DB) + e2e (supertest). Jest.
 - FastAPI: pytest with golden fixtures for scoring.
 - Frontend: Vitest + Vue Test Utils; Playwright for critical flows (register, post cargo, bid, message).
 - CI: GitHub Actions (lint, typecheck, test, build, docker build). Replaces Travis.
 
-## 14. Deployment
+## 15. Deployment
 
 - Docker Compose for dev; production via Compose on a VPS initially (or Fly.io/Render). Kubernetes explicitly out of scope for v2.
 - Migrations run on container start (Prisma migrate deploy).
 - Backups: nightly pg_dump to object storage.
 - Observability: structured logs (pino), basic metrics endpoint; Sentry optional.
 
-## 15. Milestones (suggested order)
+## 16. Milestones (suggested order)
 
 1. **M0 — Foundation:** repo scaffold (monorepo), Docker Compose, CI, lint/typecheck, auth (register/login/JWT/RBAC), user profiles.
 2. **M1 — Marketplace core:** ports, cargos, ships, listings UI, filters.
@@ -160,7 +172,7 @@ Response: `{ utilization_pct, ballast_avoided_teu_or_t, co2_kg_per_tonne_mile, s
 5. **M4 — Optimizer service:** contract, scoring, surfaced on listings + match recommendations.
 6. **M5 — Trust/verification, admin, polish, perf, security review, launch.**
 
-## 16. Decisions resolved (from builder check)
+## 17. Decisions resolved (from builder check)
 
 - **Deal lifecycle:** new `Deal` entity with statuses `proposed → accepted → completed/cancelled`, created when an auction closes with a winner. Ratings eligible only on `completed`. Cargo/ship status transitions keyed off Deal.
 - **Auction close:** auto-finalize lowest bidder at expiry; listing owner has a 48h window to reject (with reason) before it becomes a `Deal`; rejection reopens the listing. No counter-offers in v2.0 (deferred to v2.1).
@@ -169,7 +181,7 @@ Response: `{ utilization_pct, ballast_avoided_teu_or_t, co2_kg_per_tonne_mile, s
 - **Auth token transport:** httpOnly, Secure, SameSite cookies + CSRF tokens.
 - **Rating cardinality:** one rating per `Deal` per rater (unique on deal+rater), no re-rating; aggregated into profile score.
 
-## 17. What's left to the builder (decisions deferred)
+## 18. What's left to the builder (decisions deferred)
 
 - Exact optimizer heuristics/weights (start simple: fill % + distance-based ballast + speed-fuel curve; refine with data).
 - Whether brokers can bid on behalf of clients in v2.0 or v2.1.
@@ -177,7 +189,7 @@ Response: `{ utilization_pct, ballast_avoided_teu_or_t, co2_kg_per_tonne_mile, s
 - Whether to support multi-currency or single currency (USD) initially.
 - Frontend component library choice (shadcn-vue vs PrimeVue).
 
-## 18. Open questions for approval
+## 19. Open questions for approval
 
 1. Confirm B + Python-optimizer hybrid with NestJS (vs Fastify) — **decided: NestJS.**
 2. Confirm three roles including Broker — **decided: yes.**

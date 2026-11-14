@@ -22,6 +22,7 @@
 - RBAC: every route guarded; ownership checks on mutations.
 - Docker Compose must bring up the full stack with `docker compose up`.
 - Tests required for each task before commit (TDD).
+- **UI must be modern and sleek:** Tailwind + shadcn-vue primitives, Inter/Geist, maritime palette (ink/navy + sea-teal + sand), light + dark mode, 8px spacing, 12–16px radii, soft shadows, purposeful 150–250ms motion, mobile-first (usable at 360px), Lighthouse a11y ≥ 90. No Bootstrap/jQuery.
 
 ## Review Focus
 

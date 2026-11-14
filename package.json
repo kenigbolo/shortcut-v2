@@ -1,6 +1,7 @@
 {
   "name": "shortcut-v2",
   "private": true,
+  "engines": { "node": ">=20" },
   "workspaces": ["apps/*"],
   "scripts": {
     "dev": "docker compose up",
