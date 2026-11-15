@@ -23,10 +23,9 @@ import { RolesGuard } from './guards/roles.guard.js';
     AuthService,
     JwtAuthGuard,
     RolesGuard,
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
-  exports: [AuthService, JwtAuthGuard, RolesGuard],
+  exports: [AuthService, JwtAuthGuard, RolesGuard, ThrottlerGuard],
 })
 export class AuthModule {}

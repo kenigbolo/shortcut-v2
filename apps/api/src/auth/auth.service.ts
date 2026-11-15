@@ -28,14 +28,16 @@ export class AuthService {
   }): Promise<User & TokenPair> {
     const allowed: Role[] = [Role.CARGO_OWNER, Role.SHIP_OWNER, Role.BROKER];
     if (!allowed.includes(dto.role)) throw new UnauthorizedException();
+    const email = dto.email.trim().toLowerCase();
+    const username = dto.username.trim();
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_COST);
     let user: User;
     try {
       user = await this.prisma.$transaction(async (tx) => {
         const created = await tx.user.create({
           data: {
-            email: dto.email,
-            username: dto.username,
+            email,
+            username,
             passwordHash,
             role: dto.role,
           },
@@ -71,7 +73,7 @@ export class AuthService {
   }
 
   async login(dto: { email: string; password: string }): Promise<(User & TokenPair) | null> {
-    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email.trim().toLowerCase() } });
     if (!user) throw new UnauthorizedException();
     const ok = await bcrypt.compare(dto.password, user.passwordHash);
     if (!ok) throw new UnauthorizedException();

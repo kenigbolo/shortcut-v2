@@ -17,7 +17,8 @@ This repository is the **M0 foundation** milestone: monorepo, auth, profiles, po
 docker compose up -d db redis        # db on :5432 (set DB_PORT if it conflicts)
 
 # 2. api
-cp apps/api/.env.example apps/api/.env 2>/dev/null || true
+# No apps/api/.env.example exists; copy the root example and adjust the host:
+cp .env.example apps/api/.env
 cd apps/api
 DATABASE_URL=postgresql://shortcut:shortcut@localhost:5432/shortcut \
   JWT_ACCESS_SECRET=dev-access JWT_REFRESH_SECRET=dev-refresh \
@@ -43,14 +44,14 @@ docker compose up --build
 Port conflicts (e.g. another Postgres on 5432):
 
 ```bash
-DB_PORT=5433 API_PORT=3100 WEB_PORT=5273 docker compose up --build
+DB_PORT=5433 API_PORT=3100 WEB_PORT=5273 VITE_API_URL=http://localhost:3100 CORS_ORIGIN=http://localhost:5273 docker compose up --build
 ```
 
 ## Tests
 
 ```bash
 npm test                              # all workspaces
-npm run test --workspace apps/api     # unit (5)
+npm run test --workspace apps/api     # unit (5) — requires a live Postgres *_test DB + JWT env vars
 npm run test --workspace apps/web     # unit (89)
 cd apps/web && npm run test:e2e      # Playwright smoke (needs a running stack)
 ```
@@ -69,4 +70,4 @@ apps/
 
 ## License
 
-See `LICENSE`.
+Proprietary; see repository owner for licensing terms.
