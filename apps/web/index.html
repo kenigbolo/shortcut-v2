@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0B1B2B" />
+    <meta
+      name="description"
+      content="Shortcut is the decision engine for short-sea freight: match cargo to ships, fill returning capacity and cut ballast miles with transparent utilization and CO₂ scores."
+    />
+    <title>Shortcut — Short-sea freight, optimized.</title>
+    <script>
+      ;(function () {
+        try {
+          var stored = localStorage.getItem('shortcut-theme')
+          var dark = stored
+            ? stored === 'dark'
+            : window.matchMedia('(prefers-color-scheme: dark)').matches
+          if (dark) document.documentElement.classList.add('dark')
+        } catch (error) {
+          /* Storage can be unavailable; light theme remains the safe default. */
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

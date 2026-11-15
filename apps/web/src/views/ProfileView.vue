@@ -1,0 +1,532 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import BaseButton from '@/components/BaseButton.vue'
+import BaseCard from '@/components/BaseCard.vue'
+import BaseInput from '@/components/BaseInput.vue'
+import FormField from '@/components/FormField.vue'
+import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import Toast from '@/components/Toast.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useProfileStore } from '@/stores/profile'
+import { ROLE_LABELS, type Me, type ProfilePatch, type Role } from '@/types/api'
+import { describedBy, initialsFrom } from '@/utils/format'
+
+interface FormState {
+  firstName: string
+  lastName: string
+  phone: string
+  country: string
+  company: string
+  companyName: string
+  companyAddress: string
+}
+
+type FieldKey = keyof FormState
+
+const profileStore = useProfileStore()
+const auth = useAuthStore()
+
+const me = computed(() => profileStore.me)
+const role = computed<Role>(() => me.value?.role ?? auth.user?.role ?? 'CARGO_OWNER')
+const roleLabel = computed(() => ROLE_LABELS[role.value])
+const isShipOwner = computed(() => role.value === 'SHIP_OWNER')
+
+const displayName = computed(() => {
+  const profile = me.value?.profile
+  const full = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ').trim()
+  return full || me.value?.username || 'Your profile'
+})
+
+const avatar = computed(() => {
+  const profile = me.value?.profile
+  const hasName = Boolean(profile?.firstName || profile?.lastName)
+  return hasName
+    ? initialsFrom(profile?.firstName, profile?.lastName)
+    : initialsFrom(me.value?.username)
+})
+
+const emptyForm = (): FormState => ({
+  firstName: '',
+  lastName: '',
+  phone: '',
+  country: '',
+  company: '',
+  companyName: '',
+  companyAddress: '',
+})
+
+function toForm(user: Me | null): FormState {
+  const profile = user?.profile
+  return {
+    firstName: profile?.firstName ?? '',
+    lastName: profile?.lastName ?? '',
+    phone: profile?.phone ?? '',
+    country: profile?.country ?? '',
+    company: profile?.company ?? '',
+    companyName: profile?.companyName ?? '',
+    companyAddress: profile?.companyAddress ?? '',
+  }
+}
+
+const form = reactive<FormState>(emptyForm())
+const baseline = ref<FormState>(emptyForm())
+const touched = reactive<Record<FieldKey, boolean>>({
+  firstName: false,
+  lastName: false,
+  phone: false,
+  country: false,
+  company: false,
+  companyName: false,
+  companyAddress: false,
+})
+const submitted = ref(false)
+const success = ref('')
+
+function hydrate(user: Me | null): void {
+  const next = toForm(user)
+  Object.assign(form, next)
+  baseline.value = { ...next }
+  submitted.value = false
+  touched.firstName = false
+  touched.lastName = false
+  touched.phone = false
+  touched.country = false
+  touched.company = false
+  touched.companyName = false
+  touched.companyAddress = false
+}
+
+watch(me, (value) => hydrate(value), { immediate: true })
+
+onMounted(() => {
+  void profileStore.fetchMe()
+})
+
+const dirty = computed(() =>
+  (Object.keys(form) as FieldKey[]).some(
+    (key) => form[key].trim() !== baseline.value[key].trim(),
+  ),
+)
+
+const errors = computed<Partial<Record<FieldKey, string>>>(() => {
+  const next: Partial<Record<FieldKey, string>> = {}
+  if (!form.firstName.trim()) next.firstName = 'First name is required.'
+  if (!form.lastName.trim()) next.lastName = 'Last name is required.'
+  if (form.phone.trim() && !/^[+()\d\s.-]{6,}$/.test(form.phone.trim())) {
+    next.phone = 'Enter a valid phone number.'
+  }
+  if (form.companyName.trim().length > 120) next.companyName = 'Keep the company name under 120 characters.'
+  return next
+})
+
+function showError(key: FieldKey): string {
+  if (!touched[key] && !submitted.value) return ''
+  return errors.value[key] ?? ''
+}
+
+const profileRows = computed(() => {
+  const profile = me.value?.profile
+  const rows = [
+    { label: 'First name', value: profile?.firstName },
+    { label: 'Last name', value: profile?.lastName },
+    { label: 'Phone', value: profile?.phone },
+    { label: 'Country', value: profile?.country },
+    { label: 'Company', value: profile?.company },
+  ]
+  if (isShipOwner.value) {
+    rows.push(
+      { label: 'Company name', value: profile?.companyName },
+      { label: 'Company address', value: profile?.companyAddress },
+    )
+  }
+  return rows
+})
+
+const memberSince = computed(() => {
+  const created = me.value?.createdAt
+  if (!created) return null
+  const date = new Date(created)
+  if (Number.isNaN(date.getTime())) return null
+  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(date)
+})
+
+function valueOrDash(value: string | null | undefined): string {
+  return value && value.trim() ? value : 'Not provided'
+}
+
+async function save(): Promise<void> {
+  submitted.value = true
+  success.value = ''
+  if (Object.values(errors.value).some(Boolean)) return
+
+  const patch: ProfilePatch = {
+    firstName: form.firstName.trim(),
+    lastName: form.lastName.trim(),
+    phone: form.phone.trim(),
+    country: form.country.trim(),
+    company: form.company.trim(),
+  }
+  if (isShipOwner.value) {
+    patch.companyName = form.companyName.trim()
+    patch.companyAddress = form.companyAddress.trim()
+  }
+
+  const ok = await profileStore.updateProfile(patch)
+  if (ok) {
+    success.value = 'Profile updated.'
+    hydrate(profileStore.me)
+  }
+}
+
+function cancel(): void {
+  hydrate(profileStore.me)
+  success.value = ''
+  submitted.value = false
+}
+
+function retry(): void {
+  void profileStore.fetchMe()
+}
+</script>
+
+<template>
+  <section class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+    <div class="flex flex-col gap-2">
+      <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-strong dark:text-brand">
+        Account
+      </p>
+      <h1 class="text-3xl font-bold tracking-[-0.03em] text-body sm:text-4xl">Your profile</h1>
+      <p class="max-w-2xl text-sm leading-relaxed text-muted">
+        Keep your details current so counterparties know exactly who they are dealing with.
+      </p>
+    </div>
+
+    <div v-if="profileStore.loading && !me" class="mt-8 space-y-4">
+      <BaseCard padding="lg">
+        <div class="flex items-center gap-4">
+          <SkeletonBlock width="4rem" height="4rem" rounded="1rem" />
+          <div class="flex-1 space-y-2">
+            <SkeletonBlock width="40%" height="1.2rem" />
+            <SkeletonBlock width="28%" height="0.8rem" />
+          </div>
+        </div>
+      </BaseCard>
+      <BaseCard padding="lg">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <SkeletonBlock v-for="n in 6" :key="n" height="3rem" />
+        </div>
+      </BaseCard>
+    </div>
+
+    <div v-else-if="!me" class="mt-8">
+      <BaseCard padding="lg">
+        <Transition name="fade">
+          <Toast
+            v-if="profileStore.error"
+            :message="profileStore.error"
+            tone="error"
+            class="mb-5"
+          />
+        </Transition>
+        <h2 class="text-lg font-bold text-body">We could not load your profile.</h2>
+        <p class="mt-1 text-sm text-muted">Check your connection, then try again.</p>
+        <BaseButton class="mt-5" :loading="profileStore.loading" @click="retry">
+          Try again
+        </BaseButton>
+      </BaseCard>
+    </div>
+
+    <template v-else>
+      <BaseCard padding="lg" class="mt-8 overflow-hidden">
+        <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
+          <span
+            class="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-sea text-2xl font-bold tracking-[-0.04em] text-brand shadow-card"
+            aria-hidden="true"
+          >
+            {{ avatar }}
+          </span>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="truncate text-2xl font-bold tracking-[-0.03em] text-body">
+                {{ displayName }}
+              </h2>
+              <span
+                v-if="me.verified"
+                class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-semibold text-success"
+              >
+                <svg
+                  class="h-3 w-3"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m5 13 4 4L19 7" />
+                </svg>
+                Verified
+              </span>
+              <span
+                v-else
+                class="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-soft px-2.5 py-1 text-[11px] font-semibold text-muted"
+              >
+                Verification pending
+              </span>
+            </div>
+
+            <p class="mt-1 truncate text-sm text-muted">@{{ me.username }} · {{ me.email }}</p>
+
+            <div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+              <span
+                class="inline-flex items-center rounded-full bg-brand-soft px-2.5 py-1 font-semibold text-brand-strong dark:text-brand"
+              >
+                {{ roleLabel }}
+              </span>
+              <span v-if="memberSince">Member since {{ memberSince }}</span>
+            </div>
+          </div>
+
+          <div class="hidden shrink-0 sm:block">
+            <span
+              class="inline-flex items-center gap-2 rounded-xl border border-hairline bg-surface-soft px-3 py-2 text-xs font-medium text-muted"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
+              Signed in
+            </span>
+          </div>
+        </div>
+      </BaseCard>
+
+      <div class="mt-4 grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
+        <BaseCard padding="lg" class="order-2 lg:order-1">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <h3 class="text-lg font-bold tracking-[-0.02em] text-body">Edit details</h3>
+              <p class="mt-1 text-sm text-muted">
+                Changes are saved to your {{ roleLabel.toLowerCase() }} profile.
+              </p>
+            </div>
+            <span
+              v-if="dirty"
+              class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-strong dark:text-brand"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
+              Unsaved changes
+            </span>
+          </div>
+
+          <Transition name="fade">
+            <Toast v-if="success" class="mt-5" :message="success" tone="success" dismissible @dismiss="success = ''" />
+          </Transition>
+          <Transition name="fade">
+            <Toast v-if="profileStore.error" class="mt-5" :message="profileStore.error" tone="error" />
+          </Transition>
+
+          <form class="mt-6 space-y-5" novalidate @submit.prevent="save">
+            <div class="grid gap-4 sm:grid-cols-2">
+              <FormField
+                v-slot="{ hintId, errorId, invalid }"
+                label="First name"
+                field-id="profile-first-name"
+                :error="showError('firstName')"
+                required
+              >
+                <BaseInput
+                  id="profile-first-name"
+                  v-model="form.firstName"
+                  autocomplete="given-name"
+                  :invalid="invalid"
+                  :aria-describedby="describedBy(hintId, errorId)"
+                  @blur="touched.firstName = true"
+                />
+              </FormField>
+
+              <FormField
+                v-slot="{ hintId, errorId, invalid }"
+                label="Last name"
+                field-id="profile-last-name"
+                :error="showError('lastName')"
+                required
+              >
+                <BaseInput
+                  id="profile-last-name"
+                  v-model="form.lastName"
+                  autocomplete="family-name"
+                  :invalid="invalid"
+                  :aria-describedby="describedBy(hintId, errorId)"
+                  @blur="touched.lastName = true"
+                />
+              </FormField>
+
+              <FormField
+                v-slot="{ hintId, errorId, invalid }"
+                label="Phone"
+                field-id="profile-phone"
+                :error="showError('phone')"
+                hint="Include the country code."
+                optional
+              >
+                <BaseInput
+                  id="profile-phone"
+                  v-model="form.phone"
+                  type="tel"
+                  inputmode="tel"
+                  autocomplete="tel"
+                  placeholder="+351 900 000 000"
+                  :invalid="invalid"
+                  :aria-describedby="describedBy(hintId, errorId)"
+                  @blur="touched.phone = true"
+                />
+              </FormField>
+
+              <FormField
+                v-slot="{ hintId, errorId, invalid }"
+                label="Country"
+                field-id="profile-country"
+                :error="showError('country')"
+                hint="Country of operation or residence."
+                optional
+              >
+                <BaseInput
+                  id="profile-country"
+                  v-model="form.country"
+                  autocomplete="country-name"
+                  placeholder="Portugal"
+                  :invalid="invalid"
+                  :aria-describedby="describedBy(hintId, errorId)"
+                  @blur="touched.country = true"
+                />
+              </FormField>
+            </div>
+
+            <div class="border-t border-hairline pt-5">
+              <h4 class="text-sm font-bold text-body">Company</h4>
+              <p class="mt-1 text-xs text-muted">
+                {{
+                  isShipOwner
+                    ? 'Ship owners can show both a trading name and a registered company.'
+                    : 'Add the company or trading name counterparties will recognise.'
+                }}
+              </p>
+
+              <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                <FormField
+                  v-slot="{ hintId, errorId, invalid }"
+                  label="Company"
+                  field-id="profile-company"
+                  :error="showError('company')"
+                  optional
+                  :class="isShipOwner ? '' : 'sm:col-span-2'"
+                >
+                  <BaseInput
+                    id="profile-company"
+                    v-model="form.company"
+                    autocomplete="organization"
+                    placeholder="Trading name"
+                    :invalid="invalid"
+                    :aria-describedby="describedBy(hintId, errorId)"
+                    @blur="touched.company = true"
+                  />
+                </FormField>
+
+                <template v-if="isShipOwner">
+                  <FormField
+                    v-slot="{ hintId, errorId, invalid }"
+                    label="Company name"
+                    field-id="profile-company-name"
+                    :error="showError('companyName')"
+                    optional
+                  >
+                    <BaseInput
+                      id="profile-company-name"
+                      v-model="form.companyName"
+                      autocomplete="organization"
+                      placeholder="Registered company name"
+                      :invalid="invalid"
+                      :aria-describedby="describedBy(hintId, errorId)"
+                      @blur="touched.companyName = true"
+                    />
+                  </FormField>
+
+                  <FormField
+                    v-slot="{ hintId, errorId }"
+                    label="Company address"
+                    field-id="profile-company-address"
+                    optional
+                  >
+                    <BaseInput
+                      id="profile-company-address"
+                      v-model="form.companyAddress"
+                      autocomplete="street-address"
+                      placeholder="Street, city, postal code"
+                      :aria-describedby="describedBy(hintId, errorId)"
+                      @blur="touched.companyAddress = true"
+                    />
+                  </FormField>
+                </template>
+              </div>
+            </div>
+
+            <div class="flex flex-col-reverse gap-3 border-t border-hairline pt-5 sm:flex-row sm:items-center sm:justify-end">
+              <BaseButton variant="ghost" :disabled="!dirty || profileStore.saving" @click="cancel">
+                Reset
+              </BaseButton>
+              <BaseButton type="submit" :disabled="!dirty" :loading="profileStore.saving">
+                {{ profileStore.saving ? 'Saving…' : 'Save changes' }}
+              </BaseButton>
+            </div>
+          </form>
+        </BaseCard>
+
+        <div class="order-1 space-y-4 lg:order-2">
+          <BaseCard padding="lg">
+            <h3 class="text-sm font-bold uppercase tracking-[0.12em] text-muted">
+              Public profile
+            </h3>
+            <dl class="mt-4 divide-y divide-hairline">
+              <div
+                v-for="row in profileRows"
+                :key="row.label"
+                class="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"
+              >
+                <dt class="text-sm text-muted">{{ row.label }}</dt>
+                <dd class="max-w-[60%] text-right text-sm font-medium text-body">
+                  {{ valueOrDash(row.value) }}
+                </dd>
+              </div>
+            </dl>
+            <p class="mt-4 rounded-xl border border-hairline bg-surface-soft p-3 text-xs leading-relaxed text-muted">
+              Your email is private. Counterparties see your name, company and role.
+            </p>
+          </BaseCard>
+
+          <BaseCard padding="lg">
+            <h3 class="text-sm font-bold uppercase tracking-[0.12em] text-muted">Account</h3>
+            <dl class="mt-4 space-y-3 text-sm">
+              <div class="flex items-center justify-between gap-4">
+                <dt class="text-muted">Username</dt>
+                <dd class="font-medium text-body">@{{ me.username }}</dd>
+              </div>
+              <div class="flex items-center justify-between gap-4">
+                <dt class="text-muted">Role</dt>
+                <dd class="font-medium text-body">{{ roleLabel }}</dd>
+              </div>
+              <div class="flex items-center justify-between gap-4">
+                <dt class="text-muted">Verification</dt>
+                <dd class="font-medium" :class="me.verified ? 'text-success' : 'text-muted'">
+                  {{ me.verified ? 'Verified' : 'Pending' }}
+                </dd>
+              </div>
+            </dl>
+            <p class="mt-4 text-xs leading-relaxed text-muted">
+              Email and username changes are handled by support during v2.0.
+            </p>
+          </BaseCard>
+        </div>
+      </div>
+    </template>
+  </section>
+</template>
