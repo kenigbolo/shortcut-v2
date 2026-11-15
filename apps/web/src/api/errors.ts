@@ -16,6 +16,11 @@ export function isUnauthorized(error: unknown): boolean {
   return isAxiosError(error) && error.response?.status === 401
 }
 
+/** True when the user or resource simply does not exist (or is private). */
+export function isNotFound(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 404
+}
+
 export function toErrorMessage(
   error: unknown,
   fallback = 'Something went wrong. Please try again.',

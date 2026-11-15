@@ -28,6 +28,11 @@ export const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/u/:id',
+    name: 'public-profile',
+    component: () => import('@/views/PublicProfileView.vue'),
+  },
+  {
     path: '/ports',
     name: 'ports',
     component: () => import('@/views/PortsView.vue'),

@@ -1,4 +1,4 @@
-import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import axios, { isAxiosError, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type {
   AuthUser,
   LoginPayload,
@@ -6,6 +6,7 @@ import type {
   Port,
   PortsQuery,
   ProfilePatch,
+  PublicUser,
   RegisterPayload,
 } from '@/types/api'
 
@@ -48,6 +49,17 @@ function notifyUnauthorized(): void {
 let refreshPromise: Promise<void> | null = null
 
 /**
+ * A failed refresh only proves that the session is gone when the refresh
+ * endpoint itself answered 401/403. A network error or a 5xx means we simply
+ * do not know, so the session must be kept and the original failure surfaced.
+ */
+function isDefinitiveRefreshFailure(error: unknown): boolean {
+  if (!isAxiosError(error)) return false
+  const status = error.response?.status
+  return status === 401 || status === 403
+}
+
+/**
  * Refresh the httpOnly session cookie. Concurrent callers share a single
  * in-flight request so a burst of 401s never triggers a refresh stampede.
  */
@@ -57,8 +69,10 @@ export function refreshSession(): Promise<void> {
       .post<{ ok: boolean }>('/auth/refresh')
       .then(() => undefined)
       .catch((error: unknown) => {
-        // The refresh endpoint rejected us: the cookie session is gone.
-        notifyUnauthorized()
+        if (isDefinitiveRefreshFailure(error)) {
+          // The refresh endpoint rejected us: the cookie session is gone.
+          notifyUnauthorized()
+        }
         throw error
       })
       .finally(() => {
@@ -94,7 +108,8 @@ api.interceptors.response.use(
       await refreshSession()
       return await api.request(config)
     } catch {
-      // refreshSession already told the app that the session is gone.
+      // Surface the original 401, not the refresh failure. The session handler
+      // only runs when the refresh endpoint definitively rejected the cookie.
       return Promise.reject(error)
     }
   },
@@ -110,6 +125,7 @@ export const usersApi = {
   /** `timeout` lets the session probe fail fast instead of blocking navigation. */
   me: (timeout?: number) => api.get<Me>('/users/me', timeout ? { timeout } : undefined),
   updateProfile: (patch: ProfilePatch) => api.patch<Me>('/users/me/profile', patch),
+  publicProfile: (id: string) => api.get<PublicUser>(`/users/${encodeURIComponent(id)}`),
 }
 
 export const portsApi = {

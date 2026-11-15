@@ -95,4 +95,29 @@ describe('app header', () => {
     expect(wrapper.text()).toContain('ada')
     expect(wrapper.find('a[href="/login"]').exists()).toBe(false)
   })
+
+  it('stays neutral inside the mobile drawer while the session is unknown', async () => {
+    const auth = useAuthStore(pinia)
+    auth.loading = true
+
+    const wrapper = await renderHeader(pinia)
+    await wrapper.find('button[aria-label="Toggle menu"]').trigger('click')
+
+    const drawer = wrapper.find('#mobile-nav')
+    expect(drawer.exists()).toBe(true)
+    expect(drawer.find('a[href="/login"]').exists()).toBe(false)
+    expect(drawer.find('a[href="/register"]').exists()).toBe(false)
+    expect(drawer.text()).toContain('Checking your session')
+  })
+
+  it('labels the account dropdown as a group', async () => {
+    const auth = useAuthStore(pinia)
+    auth.user = me
+    auth.sessionChecked = true
+
+    const wrapper = await renderHeader(pinia)
+    await wrapper.find('button[aria-expanded="false"]').trigger('click')
+
+    expect(wrapper.find('[role="group"][aria-label="Account menu"]').exists()).toBe(true)
+  })
 })

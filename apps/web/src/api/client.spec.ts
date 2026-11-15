@@ -117,6 +117,52 @@ describe('api client', () => {
     expect(unauthorized).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the session when the refresh endpoint is unreachable', async () => {
+    api.defaults.adapter = async (config) => {
+      calls.push(config.url ?? '')
+      if (config.url === '/auth/refresh') {
+        throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
+      }
+      throw fail(config, 401)
+    }
+    const unauthorized = vi.fn()
+    setUnauthorizedHandler(unauthorized)
+
+    await expect(api.get('/users/me')).rejects.toBeInstanceOf(AxiosError)
+
+    expect(calls).toEqual(['/users/me', '/auth/refresh'])
+    // A flaky connection is not proof that the cookie session is gone.
+    expect(unauthorized).not.toHaveBeenCalled()
+  })
+
+  it('keeps the session when the refresh endpoint returns a 5xx', async () => {
+    api.defaults.adapter = async (config) => {
+      calls.push(config.url ?? '')
+      if (config.url === '/auth/refresh') throw fail(config, 503)
+      throw fail(config, 401)
+    }
+    const unauthorized = vi.fn()
+    setUnauthorizedHandler(unauthorized)
+
+    await expect(api.get('/users/me')).rejects.toBeInstanceOf(AxiosError)
+
+    expect(unauthorized).not.toHaveBeenCalled()
+  })
+
+  it('treats a 403 from the refresh endpoint as a dead session', async () => {
+    api.defaults.adapter = async (config) => {
+      calls.push(config.url ?? '')
+      if (config.url === '/auth/refresh') throw fail(config, 403)
+      throw fail(config, 401)
+    }
+    const unauthorized = vi.fn()
+    setUnauthorizedHandler(unauthorized)
+
+    await expect(api.get('/users/me')).rejects.toBeInstanceOf(AxiosError)
+
+    expect(unauthorized).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves non-401 failures alone', async () => {
     api.defaults.adapter = async (config) => {
       calls.push(config.url ?? '')

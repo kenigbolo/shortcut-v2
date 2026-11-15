@@ -1,15 +1,23 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
 import BaseInput from '@/components/BaseInput.vue'
+import CountrySelect from '@/components/CountrySelect.vue'
 import FormField from '@/components/FormField.vue'
+import ProfileCompleteness, {
+  type CompletenessItem,
+} from '@/components/ProfileCompleteness.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import Toast from '@/components/Toast.vue'
+import { useUnsavedChangesGuard } from '@/composables/useUnsavedChanges'
 import { useAuthStore } from '@/stores/auth'
 import { useProfileStore } from '@/stores/profile'
 import { ROLE_LABELS, type Me, type ProfilePatch, type Role } from '@/types/api'
+import { COUNTRY_NAMES } from '@/utils/countries'
 import { describedBy, initialsFrom } from '@/utils/format'
+import { formatPhone, isValidPhone, normalizePhone } from '@/utils/phone'
 
 interface FormState {
   firstName: string
@@ -70,7 +78,7 @@ function toForm(user: Me | null): FormState {
   return {
     firstName: profile?.firstName ?? '',
     lastName: profile?.lastName ?? '',
-    phone: profile?.phone ?? '',
+    phone: formatPhone(profile?.phone ?? ''),
     country: profile?.country ?? '',
     company: profile?.company ?? '',
     companyName: profile?.companyName ?? '',
@@ -121,16 +129,22 @@ onMounted(() => {
 
 const dirty = computed(() =>
   (Object.keys(form) as FieldKey[]).some(
-    (key) => form[key].trim() !== baseline.value[key].trim(),
+    (key) => comparable(key, form[key]) !== comparable(key, baseline.value[key]),
   ),
 )
+
+function comparable(key: FieldKey, value: string): string {
+  // Grouping spaces are decoration: blurring the phone field must not look
+  // like an unsaved edit when the number itself has not changed.
+  return key === 'phone' ? normalizePhone(value) : value.trim()
+}
 
 const errors = computed<Partial<Record<FieldKey, string>>>(() => {
   const next: Partial<Record<FieldKey, string>> = {}
   if (!form.firstName.trim()) next.firstName = 'First name is required.'
   if (!form.lastName.trim()) next.lastName = 'Last name is required.'
-  if (form.phone.trim() && !/^[+()\d\s.-]{6,}$/.test(form.phone.trim())) {
-    next.phone = 'Enter a valid phone number.'
+  if (!isValidPhone(form.phone)) {
+    next.phone = 'Enter a valid phone number with 6–15 digits, including the country code.'
   }
   if (form.companyName.trim().length > 120) next.companyName = 'Keep the company name under 120 characters.'
   return next
@@ -167,10 +181,13 @@ const privateRows = computed(() => {
   const profile = me.value?.profile
   const rows = [
     { label: 'Email', value: me.value?.email },
-    { label: 'Phone', value: profile?.phone },
+    {
+      label: 'Phone',
+      value: profile?.phone ? formatPhone(profile.phone) : undefined,
+    },
   ]
   if (isShipOwner.value) {
-    rows.push({ label: 'Registered address', value: profile?.companyAddress })
+    rows.push({ label: 'Registered address', value: profile?.companyAddress ?? undefined })
   }
   return rows
 })
@@ -183,22 +200,57 @@ const memberSince = computed(() => {
   return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(date)
 })
 
+/**
+ * What a complete public-facing profile needs. Ship owners also need their
+ * registered company name because counterparties use it on contracts.
+ */
+const completenessItems = computed<CompletenessItem[]>(() => {
+  const profile = me.value?.profile
+  const items: CompletenessItem[] = [
+    { label: 'Full name', done: Boolean(profile?.firstName && profile?.lastName) },
+    { label: 'Company', done: Boolean(profile?.company?.trim()) },
+    { label: 'Country', done: Boolean(profile?.country?.trim()) },
+    { label: 'Phone', done: Boolean(profile?.phone?.trim()) },
+  ]
+  if (isShipOwner.value) {
+    items.push({
+      label: 'Registered company',
+      done: Boolean(profile?.companyName?.trim()),
+    })
+  }
+  return items
+})
+
+const publicProfileLink = computed(() =>
+  me.value ? { name: 'public-profile', params: { id: me.value.id } } : { name: 'home' },
+)
+
 function valueOrDash(value: string | null | undefined): string {
   return value && value.trim() ? value : 'Not provided'
 }
 
+useUnsavedChangesGuard(() => dirty.value)
+
 async function save(): Promise<void> {
+  if (!dirty.value || profileStore.saving) return
   submitted.value = true
   success.value = ''
   if (Object.values(errors.value).some(Boolean)) return
 
+  const storedPhone = me.value?.profile?.phone ?? ''
+  const phoneUnchanged = normalizePhone(form.phone) === normalizePhone(storedPhone)
+
   const patch: ProfilePatch = {
     firstName: form.firstName.trim(),
     lastName: form.lastName.trim(),
-    phone: form.phone.trim(),
+    // Only rewrite the stored number when the user actually edited it: grouped
+    // display text must not silently replace the value the API already has.
+    phone: phoneUnchanged ? storedPhone : formatPhone(form.phone),
     country: form.country.trim(),
     company: form.company.trim(),
   }
+  // The API rejects company fields for cargo owners and brokers, so they are
+  // only ever sent for ship owners.
   if (isShipOwner.value) {
     patch.companyName = form.companyName.trim()
     patch.companyAddress = form.companyAddress.trim()
@@ -221,6 +273,11 @@ function cancel(): void {
 
 function retry(): void {
   void profileStore.fetchMe()
+}
+
+function onPhoneBlur(): void {
+  form.phone = formatPhone(form.phone)
+  touched.phone = true
 }
 </script>
 
@@ -337,8 +394,12 @@ function retry(): void {
         </div>
       </BaseCard>
 
+      <BaseCard padding="lg" class="mt-4">
+        <ProfileCompleteness :items="completenessItems" />
+      </BaseCard>
+
       <div class="mt-4 grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
-        <BaseCard padding="lg" class="order-2 lg:order-1">
+        <BaseCard padding="lg" class="lg:order-1">
           <div class="flex items-start justify-between gap-4">
             <div>
               <h3 class="text-lg font-bold tracking-[-0.02em] text-body">Edit details</h3>
@@ -403,7 +464,7 @@ function retry(): void {
                 label="Phone"
                 field-id="profile-phone"
                 :error="showError('phone')"
-                hint="Include the country code."
+                hint="Include the country code, e.g. +351 912 345 678."
                 optional
               >
                 <BaseInput
@@ -412,10 +473,10 @@ function retry(): void {
                   type="tel"
                   inputmode="tel"
                   autocomplete="tel"
-                  placeholder="+351 900 000 000"
+                  placeholder="+351 912 345 678"
                   :invalid="invalid"
                   :aria-describedby="describedBy(hintId, errorId)"
-                  @blur="touched.phone = true"
+                  @blur="onPhoneBlur"
                 />
               </FormField>
 
@@ -424,14 +485,13 @@ function retry(): void {
                 label="Country"
                 field-id="profile-country"
                 :error="showError('country')"
-                hint="Country of operation or residence."
+                hint="Search the EU, UK, Norway, Turkey or Morocco."
                 optional
               >
-                <BaseInput
+                <CountrySelect
                   id="profile-country"
                   v-model="form.country"
-                  autocomplete="country-name"
-                  placeholder="Portugal"
+                  :options="COUNTRY_NAMES"
                   :invalid="invalid"
                   :aria-describedby="describedBy(hintId, errorId)"
                   @blur="touched.country = true"
@@ -511,18 +571,42 @@ function retry(): void {
               <BaseButton variant="ghost" :disabled="!dirty || profileStore.saving" @click="cancel">
                 Reset
               </BaseButton>
-              <BaseButton type="submit" :disabled="!dirty" :loading="profileStore.saving">
+              <BaseButton
+                type="submit"
+                :disabled="!dirty || profileStore.saving"
+                :loading="profileStore.saving"
+              >
                 {{ profileStore.saving ? 'Saving…' : 'Save changes' }}
               </BaseButton>
             </div>
           </form>
         </BaseCard>
 
-        <div class="order-1 space-y-4 lg:order-2">
+        <div class="space-y-4 lg:order-2">
           <BaseCard padding="lg">
-            <h3 class="text-sm font-bold uppercase tracking-[0.12em] text-muted">
-              Public profile
-            </h3>
+            <div class="flex items-start justify-between gap-3">
+              <h3 class="text-sm font-bold uppercase tracking-[0.12em] text-muted">
+                Public profile
+              </h3>
+              <RouterLink
+                :to="publicProfileLink"
+                class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-brand-strong transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dark:text-brand"
+              >
+                View public profile
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M7 17 17 7M9 7h8v8" />
+                </svg>
+              </RouterLink>
+            </div>
             <dl class="mt-4 divide-y divide-hairline">
               <div
                 v-for="row in publicRows"

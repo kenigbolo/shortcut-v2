@@ -94,6 +94,16 @@ describe('router guards', () => {
     expect(router.currentRoute.value.path).toBe('/login')
   })
 
+  it('keeps the public profile route open to anonymous visitors', async () => {
+    vi.mocked(usersApi.me).mockRejectedValue(unauthorized())
+    const router = createAppRouter(pinia, createMemoryHistory())
+
+    await router.push('/u/user-2')
+
+    expect(router.currentRoute.value.path).toBe('/u/user-2')
+    expect(router.currentRoute.value.query.redirect).toBeUndefined()
+  })
+
   it('probes the session on public routes too', async () => {
     vi.mocked(usersApi.me).mockResolvedValue(response(me))
     const router = createAppRouter(pinia, createMemoryHistory())

@@ -208,6 +208,7 @@ async function handleLogout(): Promise<void> {
               <div
                 v-if="menuOpen"
                 class="absolute right-0 top-[calc(100%+0.5rem)] w-64 overflow-hidden rounded-card border border-hairline bg-surface p-2 shadow-float"
+                role="group"
                 aria-label="Account menu"
               >
                 <div class="border-b border-hairline px-3 pb-3 pt-2">
@@ -364,7 +365,18 @@ async function handleLogout(): Promise<void> {
         </nav>
 
         <div class="mt-3 grid gap-2 border-t border-hairline pt-4">
-          <template v-if="auth.isAuthenticated">
+          <template v-if="sessionUnknown">
+            <span
+              class="h-11 w-full animate-pulse rounded-xl bg-surface-soft"
+              aria-hidden="true"
+            />
+            <span
+              class="h-11 w-full animate-pulse rounded-xl bg-surface-soft"
+              aria-hidden="true"
+            />
+            <span class="sr-only">{{ sessionStatusText }}</span>
+          </template>
+          <template v-else-if="auth.isAuthenticated">
             <div class="flex items-center gap-3 px-3 py-2">
               <span
                 class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-xs font-bold text-brand-strong dark:text-brand"
