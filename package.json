@@ -5,6 +5,9 @@
   "workspaces": ["apps/*"],
   "scripts": {
     "dev": "docker compose up",
+    "dev:infra": "docker compose up db redis",
+    "dev:api": "npm run start:dev --workspace apps/api",
+    "dev:web": "npm run dev --workspace apps/web",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"
   }

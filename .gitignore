@@ -9,3 +9,4 @@ coverage/
 .superpowers/
 apps/web/playwright-report/
 apps/web/test-results/
+*.tsbuildinfo

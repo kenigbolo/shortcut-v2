@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.git/
+.env
+.env.*
+!.env.example
+apps/api/tsconfig.build.tsbuildinfo
+apps/web/playwright-report/
+apps/web/test-results/
+**/*.log
+.DS_Store
+.superpowers/

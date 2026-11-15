@@ -1,41 +1,72 @@
-# Shortcut v2
+# Shortcut v2 — M0 Foundation
 
-Foundation for Shortcut v2 — a containerized monorepo with a NestJS core API (auth, RBAC, profiles, ports) and a Vue 3 SPA.
+Short-sea freight matching: cargo owners, ship owners and brokers share one market with transparent utilization and CO₂ scores.
+
+This repository is the **M0 foundation** milestone: monorepo, auth, profiles, ports, and the Vue 3 web app. Later milestones (optimizer, listings, matching, messaging, payments) are out of scope here.
 
 ## Stack
 
-- Node 20, NestJS 10, Prisma 5, PostgreSQL 16, Redis 7
-- Vue 3, Vite 5, Pinia, Vue Router, Tailwind
-- Docker Compose, GitHub Actions
+- **API:** NestJS 12 + Prisma 6 + PostgreSQL 16 + Redis 7 (Node 20)
+- **Web:** Vue 3 + TypeScript + Vite + Tailwind v4 + Pinia + Vue Router
+- **Auth:** JWT in httpOnly, SameSite=strict cookies, bcrypt (cost 12), refresh-token rotation with reuse detection
+
+## Quick start — local dev
+
+```bash
+# 1. infra
+docker compose up -d db redis        # db on :5432 (set DB_PORT if it conflicts)
+
+# 2. api
+cp apps/api/.env.example apps/api/.env 2>/dev/null || true
+cd apps/api
+DATABASE_URL=postgresql://shortcut:shortcut@localhost:5432/shortcut \
+  JWT_ACCESS_SECRET=dev-access JWT_REFRESH_SECRET=dev-refresh \
+  npm run prisma:migrate
+npm run start:dev
+
+# 3. web (new terminal)
+cd apps/web && npm run dev
+```
+
+Open http://localhost:5173.
+
+## Full stack via Docker
+
+```bash
+cp .env.example .env   # optional, defaults are dev-safe
+docker compose up --build
+```
+
+- db `:5432` · redis `:6379` · api `:3000` · web `:5173`
+- Migrations + seed (24 European short-sea ports) run automatically on API boot.
+
+Port conflicts (e.g. another Postgres on 5432):
+
+```bash
+DB_PORT=5433 API_PORT=3100 WEB_PORT=5273 docker compose up --build
+```
+
+## Tests
+
+```bash
+npm test                              # all workspaces
+npm run test --workspace apps/api     # unit (5)
+npm run test --workspace apps/web     # unit (89)
+cd apps/web && npm run test:e2e      # Playwright smoke (needs a running stack)
+```
+
+## Environment
+
+See `.env.example` (root) and `apps/api/.env.example`. Never commit `.env`.
 
 ## Layout
 
 ```
-apps/api/        # NestJS API
-apps/web/        # Vue 3 SPA
-services/optimizer/  # FastAPI optimizer (scaffolded only in M0)
+apps/
+  api/   NestJS + Prisma
+  web/   Vue 3 SPA
 ```
 
-## Quick start
+## License
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
-
-- API: http://localhost:3000
-- Web: http://localhost:5173
-- Postgres: localhost:5432
-- Redis: localhost:6379
-
-## Scripts
-
-```bash
-npm run dev    # docker compose up
-npm run lint   # lint all workspaces
-npm run test   # test all workspaces
-```
-
-## Development
-
-Each app lives in `apps/*` and is an npm workspace. Install dependencies per app, then run from the workspace directory.
+See `LICENSE`.
