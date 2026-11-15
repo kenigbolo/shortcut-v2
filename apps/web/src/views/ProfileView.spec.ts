@@ -55,14 +55,23 @@ function makeMe(role: Role, profile: Profile | null, id = 'user-1'): Me {
   }
 }
 
+interface RenderOptions {
+  stored?: Me | null
+  hydrated?: boolean
+  /** Set to false to inspect the very first render, before onMounted resolves. */
+  flush?: boolean
+}
+
 async function renderProfile(
   pinia: Pinia,
   user: Me,
-  stored: Me | null = user,
+  options: RenderOptions = {},
 ): Promise<{ wrapper: ReturnType<typeof mount>; router: Router }> {
+  const stored = options.stored === undefined ? user : options.stored
+
   const auth = useAuthStore(pinia)
   auth.user = user
-  auth.hydrated = true
+  auth.hydrated = options.hydrated ?? true
   auth.sessionChecked = true
 
   const profile = useProfileStore(pinia)
@@ -83,7 +92,7 @@ async function renderProfile(
     { components: { RouterView }, template: '<RouterView />' },
     { global: { plugins: [router, pinia] } },
   )
-  await flushPromises()
+  if (options.flush !== false) await flushPromises()
   return { wrapper, router }
 }
 
@@ -171,8 +180,7 @@ describe('profile view', () => {
     expect(usersApi.updateProfile).toHaveBeenCalledWith({
       firstName: 'Augusta',
       lastName: 'Lovelace',
-      // The stored raw value is kept when the number itself was not edited.
-      phone: '+351900000000',
+      // The untouched phone is omitted so a stored value is never rewritten.
       country: 'Portugal',
       company: 'Analytical Engines',
       companyName: 'Analytical Engines Lda',
@@ -202,9 +210,30 @@ describe('profile view', () => {
     const payload = vi.mocked(usersApi.updateProfile).mock.calls[0][0]
     expect(payload).not.toHaveProperty('companyName')
     expect(payload).not.toHaveProperty('companyAddress')
+    expect(payload).not.toHaveProperty('phone')
   })
 
-  it('announces a successful save once and shows the saved values', async () => {
+  it('does not rewrite a stored null phone when saving unrelated fields', async () => {
+    const user = makeMe('CARGO_OWNER', {
+      firstName: 'Grace',
+      lastName: 'Hopper',
+      phone: null,
+      country: 'Portugal',
+      company: 'US Navy',
+    })
+    const updated = makeMe('CARGO_OWNER', { ...user.profile!, company: 'US Navy Europe' })
+    vi.mocked(usersApi.updateProfile).mockResolvedValue(response(updated))
+    const { wrapper } = await renderProfile(pinia, user)
+
+    await wrapper.find('#profile-company').setValue('US Navy Europe')
+    await submit(wrapper)
+
+    const payload = vi.mocked(usersApi.updateProfile).mock.calls[0][0]
+    expect(payload).not.toHaveProperty('phone')
+    expect(payload.company).toBe('US Navy Europe')
+  })
+
+  it('announces a successful save exactly once and shows the saved values', async () => {
     const user = makeMe('SHIP_OWNER', shipProfile)
     const updated = makeMe('SHIP_OWNER', { ...shipProfile, firstName: 'Augusta' })
     vi.mocked(usersApi.updateProfile).mockResolvedValue(response(updated))
@@ -213,11 +242,49 @@ describe('profile view', () => {
     await wrapper.find('#profile-first-name').setValue('Augusta')
     await submit(wrapper)
 
-    const status = wrapper.find('[role="status"]')
-    expect(status.exists()).toBe(true)
-    expect(status.text()).toContain('Profile updated.')
+    const statuses = wrapper.findAll('[role="status"]')
+    expect(statuses).toHaveLength(1)
+    expect(statuses[0].text()).toContain('Profile updated.')
     expect(wrapper.text()).toContain('Augusta Lovelace')
     expect(wrapper.text()).not.toContain('Unsaved changes')
+  })
+
+  it('shows the API error once when saving fails', async () => {
+    const user = makeMe('SHIP_OWNER', shipProfile)
+    vi.mocked(usersApi.updateProfile).mockRejectedValue(
+      new Error('Company name is too long'),
+    )
+    const { wrapper } = await renderProfile(pinia, user)
+
+    await wrapper.find('#profile-first-name').setValue('Augusta')
+    await submit(wrapper)
+
+    const alerts = wrapper.findAll('[role="alert"]')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0].text()).toContain('Company name is too long')
+    expect(wrapper.text()).toContain('Unsaved changes')
+  })
+
+  it('disables the save button while a save is in flight', async () => {
+    const user = makeMe('SHIP_OWNER', shipProfile)
+    const updated = makeMe('SHIP_OWNER', { ...shipProfile, firstName: 'Augusta' })
+    let settle!: (value: AxiosResponse<Me>) => void
+    vi.mocked(usersApi.updateProfile).mockReturnValue(
+      new Promise<AxiosResponse<Me>>((resolve) => {
+        settle = resolve
+      }),
+    )
+    const { wrapper } = await renderProfile(pinia, user)
+
+    await wrapper.find('#profile-first-name').setValue('Augusta')
+    await wrapper.find('form').trigger('submit')
+
+    expect(submitButton(wrapper).attributes('disabled')).toBeDefined()
+    expect(submitButton(wrapper).attributes('aria-busy')).toBe('true')
+
+    settle(response(updated))
+    await flushPromises()
+    expect(submitButton(wrapper).attributes('aria-busy')).toBeUndefined()
   })
 
   it('never renders a profile that belongs to another account', async () => {
@@ -232,11 +299,24 @@ describe('profile view', () => {
       },
       'user-2',
     )
-    const { wrapper } = await renderProfile(pinia, own, other)
+    vi.mocked(usersApi.me).mockRejectedValue(new Error('offline'))
+
+    // No hydrated auth payload and a failing probe: nothing may overwrite the
+    // foreign store entry, so only the identity filter can keep it off screen.
+    const { wrapper } = await renderProfile(pinia, own, {
+      stored: other,
+      hydrated: false,
+      flush: false,
+    })
 
     expect(wrapper.text()).not.toContain('Ingrid')
     expect(wrapper.text()).not.toContain('North Sea Shipping')
-    expect(wrapper.text()).toContain('Ada Lovelace')
+
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Ingrid')
+    expect(wrapper.text()).not.toContain('North Sea Shipping')
+    expect(wrapper.text()).toContain('We could not load your profile.')
   })
 
   it('links to the public counterparty view of this user', async () => {
@@ -264,7 +344,7 @@ describe('profile view', () => {
     await wrapper.find('#profile-country').trigger('click')
     expect(wrapper.text()).toContain('Iceland')
 
-    const search = wrapper.find('input[type="search"]')
+    const search = wrapper.find('[role="combobox"]')
     await search.setValue('norw')
     expect(wrapper.find('[role="listbox"]').text()).toContain('Norway')
     expect(wrapper.find('[role="listbox"]').text()).not.toContain('Portugal')

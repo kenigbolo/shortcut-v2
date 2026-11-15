@@ -14,10 +14,21 @@ import Toast from '@/components/Toast.vue'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChanges'
 import { useAuthStore } from '@/stores/auth'
 import { useProfileStore } from '@/stores/profile'
-import { ROLE_LABELS, type Me, type ProfilePatch, type Role } from '@/types/api'
+import {
+  ROLE_LABELS,
+  type AccountRole,
+  type Me,
+  type ProfilePatch,
+} from '@/types/api'
 import { COUNTRY_NAMES } from '@/utils/countries'
 import { describedBy, initialsFrom } from '@/utils/format'
-import { formatPhone, isValidPhone, normalizePhone } from '@/utils/phone'
+import {
+  PHONE_ERROR,
+  PHONE_HINT,
+  formatPhone,
+  isValidPhone,
+  normalizePhone,
+} from '@/utils/phone'
 
 interface FormState {
   firstName: string
@@ -41,7 +52,7 @@ const me = computed(() => {
   if (!current) return null
   return current.id === auth.user?.id ? current : null
 })
-const role = computed<Role>(() => me.value?.role ?? auth.user?.role ?? 'CARGO_OWNER')
+const role = computed<AccountRole>(() => me.value?.role ?? auth.user?.role ?? 'CARGO_OWNER')
 const roleLabel = computed(() => ROLE_LABELS[role.value])
 const isShipOwner = computed(() => role.value === 'SHIP_OWNER')
 
@@ -144,7 +155,7 @@ const errors = computed<Partial<Record<FieldKey, string>>>(() => {
   if (!form.firstName.trim()) next.firstName = 'First name is required.'
   if (!form.lastName.trim()) next.lastName = 'Last name is required.'
   if (!isValidPhone(form.phone)) {
-    next.phone = 'Enter a valid phone number with 6–15 digits, including the country code.'
+    next.phone = PHONE_ERROR
   }
   if (form.companyName.trim().length > 120) next.companyName = 'Keep the company name under 120 characters.'
   return next
@@ -169,7 +180,7 @@ const publicRows = computed(() => {
     { label: 'Company', value: profile?.company },
   ]
   if (isShipOwner.value) {
-    rows.push({ label: 'Company name', value: profile?.companyName })
+    rows.push({ label: 'Registered company', value: profile?.companyName })
   }
   rows.push({ label: 'Role', value: roleLabel.value })
   rows.push({ label: 'Verification', value: me.value?.verified ? 'Verified' : 'Pending' })
@@ -238,16 +249,18 @@ async function save(): Promise<void> {
   if (Object.values(errors.value).some(Boolean)) return
 
   const storedPhone = me.value?.profile?.phone ?? ''
-  const phoneUnchanged = normalizePhone(form.phone) === normalizePhone(storedPhone)
+  const phoneChanged = normalizePhone(form.phone) !== normalizePhone(storedPhone)
 
   const patch: ProfilePatch = {
     firstName: form.firstName.trim(),
     lastName: form.lastName.trim(),
-    // Only rewrite the stored number when the user actually edited it: grouped
-    // display text must not silently replace the value the API already has.
-    phone: phoneUnchanged ? storedPhone : formatPhone(form.phone),
     country: form.country.trim(),
     company: form.company.trim(),
+  }
+  // Only include the phone when it actually changed: an untouched null must
+  // not be rewritten to an empty string by an unrelated save.
+  if (phoneChanged) {
+    patch.phone = formatPhone(form.phone)
   }
   // The API rejects company fields for cargo owners and brokers, so they are
   // only ever sent for ship owners.
@@ -464,7 +477,7 @@ function onPhoneBlur(): void {
                 label="Phone"
                 field-id="profile-phone"
                 :error="showError('phone')"
-                hint="Include the country code, e.g. +351 912 345 678."
+                :hint="PHONE_HINT"
                 optional
               >
                 <BaseInput

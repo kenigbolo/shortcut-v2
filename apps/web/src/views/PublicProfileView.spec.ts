@@ -75,7 +75,18 @@ describe('public profile view', () => {
   })
 
   it('renders only the fields counterparties may see', async () => {
-    vi.mocked(usersApi.publicProfile).mockResolvedValue(response(publicUser))
+    // Even if the API payload accidentally carried private fields, the view
+    // must only read the public shape.
+    const leaked = {
+      ...publicUser,
+      email: 'ingrid@example.com',
+      profile: {
+        ...publicUser.profile,
+        phone: '+47 900 00 000',
+        companyAddress: 'Secret Street 1',
+      },
+    } as unknown as PublicUser
+    vi.mocked(usersApi.publicProfile).mockResolvedValue(response(leaked))
 
     const wrapper = await render()
     const labels = wrapper.findAll('dt').map((item) => item.text())
@@ -91,7 +102,11 @@ describe('public profile view', () => {
       'Role',
       'Verification',
     ])
-    expect(wrapper.text()).not.toContain('@example.com')
+    expect(labels).not.toContain('Phone')
+    expect(labels).not.toContain('Registered address')
+    expect(wrapper.text()).not.toContain('ingrid@example.com')
+    expect(wrapper.text()).not.toContain('+47 900 00 000')
+    expect(wrapper.text()).not.toContain('Secret Street 1')
     expect(usersApi.publicProfile).toHaveBeenCalledWith('user-2')
   })
 
@@ -115,6 +130,21 @@ describe('public profile view', () => {
 
     expect(labels).not.toContain('Registered company')
     expect(wrapper.text()).toContain('Not yet verified')
+  })
+
+  it('labels an administrator instead of leaving the role blank', async () => {
+    vi.mocked(usersApi.publicProfile).mockResolvedValue(
+      response<PublicUser>({
+        username: 'ops',
+        role: 'ADMIN',
+        verified: true,
+        profile: null,
+      }),
+    )
+
+    const wrapper = await render('admin-1')
+
+    expect(wrapper.text()).toContain('Administrator')
   })
 
   it('handles a missing profile gracefully', async () => {

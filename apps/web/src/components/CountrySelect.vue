@@ -7,11 +7,13 @@ const props = withDefaults(
   defineProps<{
     id?: string
     options: readonly string[]
+    label?: string
     disabled?: boolean
     invalid?: boolean
     placeholder?: string
   }>(),
   {
+    label: 'Country',
     disabled: false,
     invalid: false,
     placeholder: 'Select a country',
@@ -48,6 +50,9 @@ const filtered = computed(() => {
 
 const displayValue = computed(() => model.value || props.placeholder)
 
+/** The trigger's accessible name carries the field label and current value. */
+const triggerLabel = computed(() => `${props.label}, ${displayValue.value}`)
+
 const activeOptionId = computed(() =>
   activeIndex.value >= 0 && filtered.value.length > 0
     ? optionId(activeIndex.value)
@@ -58,27 +63,25 @@ function optionId(index: number): string {
   return `${listboxId.value}-option-${index}`
 }
 
-watch(open, async (isOpen) => {
-  if (!isOpen) return
+async function openMenu(): Promise<void> {
+  if (props.disabled || open.value) return
+  open.value = true
   query.value = ''
   activeIndex.value = Math.max(0, filtered.value.indexOf(model.value))
   await nextTick()
   search.value?.focus()
-})
-
-watch(
-  query,
-  () => {
-    activeIndex.value = 0
-  },
-  { flush: 'sync' },
-)
+}
 
 function close(restoreFocus = false): void {
   if (!open.value) return
   open.value = false
   emit('blur')
   if (restoreFocus) trigger.value?.focus()
+}
+
+function toggleMenu(): void {
+  if (open.value) close()
+  else void openMenu()
 }
 
 function select(option: string): void {
@@ -118,6 +121,30 @@ function onSearchKeydown(event: KeyboardEvent): void {
   }
 }
 
+/** Escape works wherever focus sits inside the popup, including the trigger. */
+function onRootKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !open.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  close(true)
+}
+
+/** Close as soon as focus leaves the whole widget, e.g. on Tab. */
+function onFocusOut(event: FocusEvent): void {
+  if (!open.value) return
+  const next = event.relatedTarget
+  if (next instanceof Node) {
+    if (!root.value?.contains(next)) close()
+    return
+  }
+  // Some browsers report a null relatedTarget while focus is moving within
+  // the widget; check the settled focus target before closing.
+  window.setTimeout(() => {
+    const active = document.activeElement
+    if (!root.value || !active || !root.value.contains(active)) close()
+  }, 0)
+}
+
 function onDocumentPointerDown(event: MouseEvent): void {
   if (!open.value) return
   const target = event.target
@@ -125,6 +152,14 @@ function onDocumentPointerDown(event: MouseEvent): void {
     close()
   }
 }
+
+watch(
+  query,
+  () => {
+    activeIndex.value = 0
+  },
+  { flush: 'sync' },
+)
 
 onMounted(() => {
   document.addEventListener('mousedown', onDocumentPointerDown)
@@ -136,7 +171,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="relative">
+  <div ref="root" class="relative" @focusout="onFocusOut" @keydown="onRootKeydown">
     <button
       v-bind="$attrs"
       :id="id"
@@ -149,12 +184,15 @@ onBeforeUnmount(() => {
           : 'border-hairline focus:border-brand focus:ring-brand/15'
       "
       :disabled="disabled"
+      :aria-label="triggerLabel"
       :aria-expanded="open"
       aria-haspopup="listbox"
       :aria-controls="listboxId"
       :aria-invalid="invalid || undefined"
-      @click="open = !open"
-      @keydown.down.prevent="open = true"
+      @click="toggleMenu"
+      @keydown.enter.prevent="openMenu"
+      @keydown.space.prevent="openMenu"
+      @keydown.down.prevent="openMenu"
     >
       <span class="truncate" :class="model ? 'text-body' : 'text-muted'">{{ displayValue }}</span>
       <svg
@@ -181,11 +219,14 @@ onBeforeUnmount(() => {
           <input
             ref="search"
             v-model="query"
-            type="search"
+            type="text"
+            role="combobox"
             class="min-h-11 w-full rounded-lg border border-hairline bg-surface-soft px-3 text-base text-body placeholder:text-muted focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
             placeholder="Search countries"
-            aria-label="Search countries"
+            :aria-label="`Search ${label.toLowerCase()} options`"
             aria-autocomplete="list"
+            aria-haspopup="listbox"
+            :aria-expanded="open"
             :aria-controls="listboxId"
             :aria-activedescendant="activeOptionId"
             autocomplete="off"
@@ -196,7 +237,7 @@ onBeforeUnmount(() => {
         <ul
           :id="listboxId"
           role="listbox"
-          aria-label="Countries"
+          :aria-label="label"
           class="max-h-64 overflow-y-auto p-1"
         >
           <li

@@ -11,6 +11,11 @@ const KNOWN_CALLING_CODES = [
   '36', '39', '40', '43', '44', '45', '46', '47', '48', '49', '90',
 ].sort((a, b) => b.length - a.length)
 
+/** Shared copy so the hint, the error and the validator cannot drift apart. */
+export const PHONE_EXAMPLE = '+351 912 345 678'
+export const PHONE_HINT = `6–15 digits, e.g. ${PHONE_EXAMPLE}.`
+export const PHONE_ERROR = `Enter a phone number with 6–15 digits, e.g. ${PHONE_EXAMPLE}.`
+
 /**
  * Keep a leading `+` and the digits. This is the value we compare and the
  * value we consider canonical — brackets, spaces and dashes are decoration.
@@ -31,6 +36,14 @@ function groupDigits(digits: string): string {
   return groups.join(' ')
 }
 
+/** UK numbers read best as 4-3-3 (or 4-3-4 for eleven national digits). */
+function groupNational(callingCode: string, national: string): string {
+  if (callingCode === '44' && national.length >= 10) {
+    return `${national.slice(0, 4)} ${national.slice(4, 7)} ${national.slice(7)}`
+  }
+  return groupDigits(national)
+}
+
 /**
  * Group a number for display without touching the stored representation:
  * `+351912345678` → `+351 912 345 678`.
@@ -49,7 +62,7 @@ export function formatPhone(value: string): string {
   if (!callingCode) return `+${groupDigits(digits)}`
 
   const national = digits.slice(callingCode.length)
-  return `+${callingCode} ${groupDigits(national)}`
+  return `+${callingCode} ${groupNational(callingCode, national)}`
 }
 
 /**

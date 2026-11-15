@@ -36,7 +36,10 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <section :aria-labelledby="title ? 'completeness-title' : undefined">
+  <section
+    v-if="total > 0"
+    :aria-labelledby="title ? 'completeness-title' : undefined"
+  >
     <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
       <div>
         <h3 id="completeness-title" class="text-sm font-bold uppercase tracking-[0.12em] text-muted">

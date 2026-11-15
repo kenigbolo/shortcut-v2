@@ -36,5 +36,3 @@ export const COUNTRY_NAMES = [
   'Turkey',
   'United Kingdom',
 ] as const
-
-export type CountryName = (typeof COUNTRY_NAMES)[number]

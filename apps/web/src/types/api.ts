@@ -2,10 +2,14 @@ export const SIGNUP_ROLES = ['CARGO_OWNER', 'SHIP_OWNER', 'BROKER'] as const
 
 export type Role = (typeof SIGNUP_ROLES)[number]
 
-export const ROLE_LABELS: Record<Role, string> = {
+/** Roles the API can return, including accounts that are not self-service. */
+export type AccountRole = Role | 'ADMIN'
+
+export const ROLE_LABELS: Record<AccountRole, string> = {
   CARGO_OWNER: 'Cargo owner',
   SHIP_OWNER: 'Ship owner',
   BROKER: 'Broker / forwarder',
+  ADMIN: 'Administrator',
 }
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
@@ -18,7 +22,7 @@ export interface AuthUser {
   id: string
   email: string
   username: string
-  role: Role
+  role: AccountRole
   verified: boolean
   createdAt?: string
   updatedAt?: string
@@ -45,7 +49,7 @@ export interface Me extends AuthUser {
 
 export interface PublicUser {
   username: string
-  role: Role
+  role: AccountRole
   verified: boolean
   profile: Pick<Profile, 'firstName' | 'lastName' | 'country' | 'company'> & {
     companyName?: string | null
