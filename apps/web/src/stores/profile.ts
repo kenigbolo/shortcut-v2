@@ -19,6 +19,14 @@ export const useProfileStore = defineStore('profile', {
   }),
 
   actions: {
+    /** Seed the store with a payload that was already fetched elsewhere. */
+    hydrate(user: Me): void {
+      this.me = user
+      this.error = null
+      this.loading = false
+      this.saving = false
+    },
+
     async fetchMe(): Promise<boolean> {
       this.loading = true
       this.error = null
@@ -27,6 +35,9 @@ export const useProfileStore = defineStore('profile', {
         this.me = data
         return true
       } catch (error) {
+        // Never keep a profile around after a failed load: it may belong to a
+        // different user than the one that is signed in now.
+        this.me = null
         this.error = toErrorMessage(error, 'Could not load your profile.')
         return false
       } finally {

@@ -6,7 +6,6 @@ import type {
   Port,
   PortsQuery,
   ProfilePatch,
-  PublicUser,
   RegisterPayload,
 } from '@/types/api'
 
@@ -38,13 +37,30 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler
 }
 
+function notifyUnauthorized(): void {
+  try {
+    unauthorizedHandler?.()
+  } catch {
+    // A broken handler must never break the request that triggered it.
+  }
+}
+
 let refreshPromise: Promise<void> | null = null
 
+/**
+ * Refresh the httpOnly session cookie. Concurrent callers share a single
+ * in-flight request so a burst of 401s never triggers a refresh stampede.
+ */
 export function refreshSession(): Promise<void> {
   if (!refreshPromise) {
     refreshPromise = api
       .post<{ ok: boolean }>('/auth/refresh')
       .then(() => undefined)
+      .catch((error: unknown) => {
+        // The refresh endpoint rejected us: the cookie session is gone.
+        notifyUnauthorized()
+        throw error
+      })
       .finally(() => {
         refreshPromise = null
       })
@@ -58,7 +74,16 @@ api.interceptors.response.use(
     const config = error.config as RetryableConfig | undefined
     const status = error.response?.status
 
-    if (status !== 401 || !config || config._retry || isAuthEndpoint(config.url)) {
+    // Only a 401 on a protected endpoint can be repaired with a refresh.
+    // Auth endpoints are excluded: a wrong password or a failed refresh must
+    // never trigger a refresh loop.
+    if (status !== 401 || !config || isAuthEndpoint(config.url)) {
+      return Promise.reject(error)
+    }
+
+    if (config._retry) {
+      // The retried request was rejected again: the session is really gone.
+      notifyUnauthorized()
       return Promise.reject(error)
     }
 
@@ -69,7 +94,7 @@ api.interceptors.response.use(
       await refreshSession()
       return await api.request(config)
     } catch {
-      unauthorizedHandler?.()
+      // refreshSession already told the app that the session is gone.
       return Promise.reject(error)
     }
   },
@@ -78,14 +103,13 @@ api.interceptors.response.use(
 export const authApi = {
   register: (payload: RegisterPayload) => api.post<AuthUser>('/auth/register', payload),
   login: (payload: LoginPayload) => api.post<AuthUser>('/auth/login', payload),
-  refresh: () => api.post<{ ok: boolean }>('/auth/refresh'),
   logout: () => api.post<{ ok: boolean }>('/auth/logout'),
 }
 
 export const usersApi = {
-  me: () => api.get<Me>('/users/me'),
+  /** `timeout` lets the session probe fail fast instead of blocking navigation. */
+  me: (timeout?: number) => api.get<Me>('/users/me', timeout ? { timeout } : undefined),
   updateProfile: (patch: ProfilePatch) => api.patch<Me>('/users/me/profile', patch),
-  publicProfile: (id: string) => api.get<PublicUser>(`/users/${id}`),
 }
 
 export const portsApi = {

@@ -9,13 +9,11 @@ vi.mock('@/api/client', () => ({
   authApi: {
     register: vi.fn(),
     login: vi.fn(),
-    refresh: vi.fn(),
     logout: vi.fn(),
   },
   usersApi: {
     me: vi.fn(),
     updateProfile: vi.fn(),
-    publicProfile: vi.fn(),
   },
   portsApi: {
     list: vi.fn(),
@@ -106,5 +104,39 @@ describe('profile store', () => {
     expect(profile.me?.profile?.companyName).toBe('Analytical Engines Lda')
     expect(profile.error).toBe('Company name is too long')
     expect(profile.saving).toBe(false)
+  })
+
+  it('drops a stale profile when loading fails', async () => {
+    vi.mocked(usersApi.me).mockRejectedValue(new Error('Could not load profile'))
+    const profile = useProfileStore()
+    profile.me = me
+
+    const ok = await profile.fetchMe()
+
+    expect(ok).toBe(false)
+    // A failed load must never leave the profile of another account on screen.
+    expect(profile.me).toBeNull()
+    expect(profile.error).toBe('Could not load profile')
+  })
+
+  it('hydrates the store with an already loaded payload', () => {
+    const profile = useProfileStore()
+
+    profile.hydrate(me)
+
+    expect(profile.me?.id).toBe('user-1')
+    expect(profile.loading).toBe(false)
+    expect(profile.error).toBeNull()
+  })
+
+  it('clears every trace of the signed-in user', () => {
+    const profile = useProfileStore()
+    profile.me = me
+    profile.error = 'boom'
+
+    profile.clear()
+
+    expect(profile.me).toBeNull()
+    expect(profile.error).toBeNull()
   })
 })

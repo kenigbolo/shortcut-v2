@@ -91,6 +91,7 @@ onMounted(() => {
           </span>
 
           <h1
+            tabindex="-1"
             class="mt-6 max-w-2xl text-[2.65rem] font-extrabold leading-[1.03] tracking-[-0.04em] text-body sm:text-6xl lg:text-[4.25rem]"
           >
             Short-sea freight,
@@ -298,7 +299,7 @@ onMounted(() => {
           >
             <div class="flex items-start justify-between gap-2">
               <span
-                class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-brand-strong dark:text-brand"
+                class="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-soft text-brand-strong dark:text-brand"
                 aria-hidden="true"
               >
                 <svg

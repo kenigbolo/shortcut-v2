@@ -7,6 +7,15 @@ interface ApiErrorBody {
 
 const GENERIC_MESSAGES = new Set(['Unauthorized', 'Forbidden', 'Not Found', 'Bad Request'])
 
+/**
+ * True when the API definitively rejected the request with a 401. Only this
+ * case proves that no valid session exists — a network error or a 5xx leaves
+ * the session state unknown.
+ */
+export function isUnauthorized(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 401
+}
+
 export function toErrorMessage(
   error: unknown,
   fallback = 'Something went wrong. Please try again.',

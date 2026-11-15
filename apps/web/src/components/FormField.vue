@@ -16,7 +16,11 @@ const props = withDefaults(
   },
 )
 
-const hintId = computed(() => (props.hint && props.fieldId ? `${props.fieldId}-hint` : undefined))
+// The hint is only rendered while there is no error, so its id must not be
+// referenced by `aria-describedby` when the hint is hidden.
+const hintId = computed(() =>
+  props.hint && !props.error && props.fieldId ? `${props.fieldId}-hint` : undefined,
+)
 const errorId = computed(() => (props.error && props.fieldId ? `${props.fieldId}-error` : undefined))
 </script>
 

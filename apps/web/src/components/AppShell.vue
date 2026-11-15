@@ -26,7 +26,7 @@ const year = new Date().getFullYear()
       >
         <div class="flex items-center gap-2.5">
           <span
-            class="flex h-7 w-7 items-center justify-center rounded-lg bg-sea text-brand"
+            class="flex h-7 w-7 items-center justify-center rounded-xl bg-sea text-brand"
             aria-hidden="true"
           >
             <svg
@@ -43,9 +43,19 @@ const year = new Date().getFullYear()
           </span>
           <p>Shortcut — short-sea freight, optimized.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <RouterLink to="/ports" class="transition-colors hover:text-body">Ports</RouterLink>
-          <RouterLink to="/login" class="transition-colors hover:text-body">Sign in</RouterLink>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <RouterLink
+            to="/ports"
+            class="inline-flex min-h-11 items-center rounded-xl px-2 transition-colors hover:text-body"
+          >
+            Ports
+          </RouterLink>
+          <RouterLink
+            to="/login"
+            class="inline-flex min-h-11 items-center rounded-xl px-2 transition-colors hover:text-body"
+          >
+            Sign in
+          </RouterLink>
           <span class="text-xs">© {{ year }} Shortcut</span>
         </div>
       </div>

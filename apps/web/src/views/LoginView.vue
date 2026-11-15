@@ -8,6 +8,7 @@ import FormField from '@/components/FormField.vue'
 import Toast from '@/components/Toast.vue'
 import { useAuthStore } from '@/stores/auth'
 import { describedBy } from '@/utils/format'
+import { safeInternalRedirect, safeInternalRedirectOrUndefined } from '@/utils/redirect'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -36,20 +37,11 @@ const passwordError = computed(() => {
   return ''
 })
 
-const redirectTo = computed(() => {
-  const value = route.query.redirect
-  if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')) {
-    return value
-  }
-  return '/profile'
-})
+const redirectTo = computed(() => safeInternalRedirect(route.query.redirect))
 
 const registerTarget = computed(() => {
-  const value = route.query.redirect
-  if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')) {
-    return { name: 'register', query: { redirect: value } }
-  }
-  return { name: 'register' }
+  const redirect = safeInternalRedirectOrUndefined(route.query.redirect)
+  return redirect ? { name: 'register', query: { redirect } } : { name: 'register' }
 })
 
 async function submit(): Promise<void> {
@@ -109,7 +101,6 @@ async function submit(): Promise<void> {
         />
       </FormField>
 
-      <div class="sr-only" aria-live="polite" aria-atomic="true">{{ auth.error ?? '' }}</div>
       <Transition name="fade">
         <Toast v-if="auth.error" :message="auth.error" tone="error" />
       </Transition>
@@ -127,7 +118,7 @@ async function submit(): Promise<void> {
       New to Shortcut?
       <RouterLink
         :to="registerTarget"
-        class="font-semibold text-brand-strong underline decoration-brand/40 underline-offset-4 transition-colors hover:text-brand dark:text-brand"
+        class="inline-flex min-h-11 items-center rounded-xl px-1 font-semibold text-brand-strong underline decoration-brand/40 underline-offset-4 transition-colors hover:text-brand dark:text-brand"
       >
         Create an account
       </RouterLink>

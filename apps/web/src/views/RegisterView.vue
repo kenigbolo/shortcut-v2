@@ -15,6 +15,7 @@ import {
   type Role,
 } from '@/types/api'
 import { describedBy } from '@/utils/format'
+import { safeInternalRedirect, safeInternalRedirectOrUndefined } from '@/utils/redirect'
 import type { SelectOption } from '@/types/ui'
 
 const auth = useAuthStore()
@@ -95,20 +96,11 @@ const roleHint = computed(() =>
     : 'You can only hold one primary role in Shortcut v2.',
 )
 
-const redirectTo = computed(() => {
-  const value = route.query.redirect
-  if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')) {
-    return value
-  }
-  return '/profile'
-})
+const redirectTo = computed(() => safeInternalRedirect(route.query.redirect))
 
 const loginTarget = computed(() => {
-  const value = route.query.redirect
-  if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')) {
-    return { name: 'login', query: { redirect: value } }
-  }
-  return { name: 'login' }
+  const redirect = safeInternalRedirectOrUndefined(route.query.redirect)
+  return redirect ? { name: 'login', query: { redirect } } : { name: 'login' }
 })
 
 async function submit(): Promise<void> {
@@ -274,7 +266,6 @@ async function submit(): Promise<void> {
         />
       </FormField>
 
-      <div class="sr-only" aria-live="polite" aria-atomic="true">{{ auth.error ?? '' }}</div>
       <Transition name="fade">
         <Toast v-if="auth.error" :message="auth.error" tone="error" />
       </Transition>
@@ -292,7 +283,7 @@ async function submit(): Promise<void> {
       Already have an account?
       <RouterLink
         :to="loginTarget"
-        class="font-semibold text-brand-strong underline decoration-brand/40 underline-offset-4 transition-colors hover:text-brand dark:text-brand"
+        class="inline-flex min-h-11 items-center rounded-xl px-1 font-semibold text-brand-strong underline decoration-brand/40 underline-offset-4 transition-colors hover:text-brand dark:text-brand"
       >
         Sign in
       </RouterLink>

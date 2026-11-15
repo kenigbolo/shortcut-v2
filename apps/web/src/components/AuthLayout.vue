@@ -24,7 +24,36 @@ const highlights = [
     <div
       class="relative mx-auto grid min-h-[calc(100dvh-4.5rem)] w-full max-w-6xl items-center gap-12 px-4 py-12 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:px-8"
     >
-      <aside class="hidden lg:block">
+      <!--
+        The form column comes first in the DOM so the page heading (h1) is
+        announced before the supporting marketing heading (h2). The grid
+        placement keeps the visual order on wide screens.
+      -->
+      <div
+        class="w-full max-w-md justify-self-center lg:col-start-2 lg:row-start-1 lg:justify-self-end"
+      >
+        <BaseCard padding="lg" class="backdrop-blur-sm">
+          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-strong dark:text-brand">
+            {{ eyebrow }}
+          </p>
+          <h1 tabindex="-1" class="mt-2 text-2xl font-bold tracking-[-0.03em] text-body sm:text-3xl">
+            {{ title }}
+          </h1>
+          <p class="mt-2 text-sm leading-relaxed text-muted">
+            {{ description }}
+          </p>
+
+          <div class="mt-6">
+            <slot />
+          </div>
+        </BaseCard>
+
+        <p class="mt-6 text-center text-sm text-muted">
+          <slot name="footer" />
+        </p>
+      </div>
+
+      <aside class="hidden lg:col-start-1 lg:row-start-1 lg:block">
         <div class="max-w-md">
           <span
             class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface/70 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-muted backdrop-blur"
@@ -67,28 +96,6 @@ const highlights = [
           </ul>
         </div>
       </aside>
-
-      <div class="w-full max-w-md justify-self-center lg:justify-self-end">
-        <BaseCard padding="lg" class="backdrop-blur-sm">
-          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-strong dark:text-brand">
-            {{ eyebrow }}
-          </p>
-          <h1 class="mt-2 text-2xl font-bold tracking-[-0.03em] text-body sm:text-3xl">
-            {{ title }}
-          </h1>
-          <p class="mt-2 text-sm leading-relaxed text-muted">
-            {{ description }}
-          </p>
-
-          <div class="mt-6">
-            <slot />
-          </div>
-        </BaseCard>
-
-        <p class="mt-6 text-center text-sm text-muted">
-          <slot name="footer" />
-        </p>
-      </div>
     </div>
   </section>
 </template>

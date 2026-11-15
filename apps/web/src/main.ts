@@ -9,27 +9,14 @@ import App from './App.vue'
 import { setUnauthorizedHandler } from './api/client'
 import router from './router'
 import { pinia } from './stores'
-import { useAuthStore } from './stores/auth'
+import { createUnauthorizedHandler } from './stores/session'
 
 const app = createApp(App)
 
 app.use(pinia)
 app.use(router)
 
-setUnauthorizedHandler(() => {
-  const auth = useAuthStore(pinia)
-  auth.clearSession()
-
-  const current = router.currentRoute.value
-  if (current.name === 'login' || current.name === 'register') return
-
-  if (current.meta.requiresAuth) {
-    void router.replace({
-      name: 'login',
-      query: { redirect: current.fullPath },
-    })
-  }
-})
+setUnauthorizedHandler(createUnauthorizedHandler(pinia, router))
 
 void router.isReady().then(() => {
   app.mount('#app')

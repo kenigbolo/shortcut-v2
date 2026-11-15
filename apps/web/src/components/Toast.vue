@@ -39,7 +39,6 @@ const classes = computed(() => [
   <div
     :class="classes"
     :role="tone === 'error' ? 'alert' : 'status'"
-    :aria-live="tone === 'error' ? 'assertive' : 'polite'"
   >
     <svg
       class="mt-0.5 h-4 w-4 shrink-0"
@@ -59,7 +58,7 @@ const classes = computed(() => [
     <button
       v-if="dismissible"
       type="button"
-      class="-m-2 flex h-11 w-11 items-center justify-center rounded-lg text-current opacity-70 transition-opacity hover:opacity-100"
+      class="-m-2 flex h-11 w-11 items-center justify-center rounded-xl text-current opacity-70 transition-opacity hover:opacity-100"
       aria-label="Dismiss message"
       @click="$emit('dismiss')"
     >

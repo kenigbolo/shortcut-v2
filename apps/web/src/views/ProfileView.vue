@@ -26,14 +26,24 @@ type FieldKey = keyof FormState
 const profileStore = useProfileStore()
 const auth = useAuthStore()
 
-const me = computed(() => profileStore.me)
+// Never render a profile that belongs to somebody else: the store is cleared
+// on logout and on session expiry, this is the second line of defence.
+const me = computed(() => {
+  const current = profileStore.me
+  if (!current) return null
+  return current.id === auth.user?.id ? current : null
+})
 const role = computed<Role>(() => me.value?.role ?? auth.user?.role ?? 'CARGO_OWNER')
 const roleLabel = computed(() => ROLE_LABELS[role.value])
 const isShipOwner = computed(() => role.value === 'SHIP_OWNER')
 
-const displayName = computed(() => {
+const fullName = computed(() => {
   const profile = me.value?.profile
-  const full = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ').trim()
+  return [profile?.firstName, profile?.lastName].filter(Boolean).join(' ').trim()
+})
+
+const displayName = computed(() => {
+  const full = fullName.value
   return full || me.value?.username || 'Your profile'
 })
 
@@ -99,6 +109,13 @@ function hydrate(user: Me | null): void {
 watch(me, (value) => hydrate(value), { immediate: true })
 
 onMounted(() => {
+  // The auth store already holds the full `/users/me` payload after the
+  // session probe — do not ask the API for the very same data again.
+  if (profileStore.me?.id === auth.user?.id) return
+  if (auth.hydrated && auth.user) {
+    profileStore.hydrate(auth.user)
+    return
+  }
   void profileStore.fetchMe()
 })
 
@@ -124,20 +141,36 @@ function showError(key: FieldKey): string {
   return errors.value[key] ?? ''
 }
 
-const profileRows = computed(() => {
+/**
+ * Exactly what the public profile endpoint exposes to counterparties:
+ * username, role, verification, name, country and company. Phone numbers and
+ * registered addresses are deliberately absent.
+ */
+const publicRows = computed(() => {
   const profile = me.value?.profile
   const rows = [
-    { label: 'First name', value: profile?.firstName },
-    { label: 'Last name', value: profile?.lastName },
-    { label: 'Phone', value: profile?.phone },
+    { label: 'Username', value: me.value?.username },
+    { label: 'Name', value: fullName.value || undefined },
     { label: 'Country', value: profile?.country },
     { label: 'Company', value: profile?.company },
   ]
   if (isShipOwner.value) {
-    rows.push(
-      { label: 'Company name', value: profile?.companyName },
-      { label: 'Company address', value: profile?.companyAddress },
-    )
+    rows.push({ label: 'Company name', value: profile?.companyName })
+  }
+  rows.push({ label: 'Role', value: roleLabel.value })
+  rows.push({ label: 'Verification', value: me.value?.verified ? 'Verified' : 'Pending' })
+  return rows
+})
+
+/** Details that are never part of the public profile. */
+const privateRows = computed(() => {
+  const profile = me.value?.profile
+  const rows = [
+    { label: 'Email', value: me.value?.email },
+    { label: 'Phone', value: profile?.phone },
+  ]
+  if (isShipOwner.value) {
+    rows.push({ label: 'Registered address', value: profile?.companyAddress })
   }
   return rows
 })
@@ -172,14 +205,16 @@ async function save(): Promise<void> {
   }
 
   const ok = await profileStore.updateProfile(patch)
-  if (ok) {
+  if (ok && profileStore.me) {
     success.value = 'Profile updated.'
     hydrate(profileStore.me)
+    // Keep the session payload in sync with the saved profile.
+    auth.setUser(profileStore.me)
   }
 }
 
 function cancel(): void {
-  hydrate(profileStore.me)
+  hydrate(me.value)
   success.value = ''
   submitted.value = false
 }
@@ -195,7 +230,9 @@ function retry(): void {
       <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-strong dark:text-brand">
         Account
       </p>
-      <h1 class="text-3xl font-bold tracking-[-0.03em] text-body sm:text-4xl">Your profile</h1>
+      <h1 tabindex="-1" class="text-3xl font-bold tracking-[-0.03em] text-body sm:text-4xl">
+        Your profile
+      </h1>
       <p class="max-w-2xl text-sm leading-relaxed text-muted">
         Keep your details current so counterparties know exactly who they are dealing with.
       </p>
@@ -488,7 +525,7 @@ function retry(): void {
             </h3>
             <dl class="mt-4 divide-y divide-hairline">
               <div
-                v-for="row in profileRows"
+                v-for="row in publicRows"
                 :key="row.label"
                 class="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"
               >
@@ -499,30 +536,32 @@ function retry(): void {
               </div>
             </dl>
             <p class="mt-4 rounded-xl border border-hairline bg-surface-soft p-3 text-xs leading-relaxed text-muted">
-              Your email is private. Counterparties see your name, company and role.
+              This is what counterparties can see. Your email, phone number and registered address
+              stay private.
             </p>
           </BaseCard>
 
           <BaseCard padding="lg">
-            <h3 class="text-sm font-bold uppercase tracking-[0.12em] text-muted">Account</h3>
+            <h3 class="text-sm font-bold uppercase tracking-[0.12em] text-muted">Private details</h3>
             <dl class="mt-4 space-y-3 text-sm">
-              <div class="flex items-center justify-between gap-4">
-                <dt class="text-muted">Username</dt>
-                <dd class="font-medium text-body">@{{ me.username }}</dd>
-              </div>
-              <div class="flex items-center justify-between gap-4">
-                <dt class="text-muted">Role</dt>
-                <dd class="font-medium text-body">{{ roleLabel }}</dd>
-              </div>
-              <div class="flex items-center justify-between gap-4">
-                <dt class="text-muted">Verification</dt>
-                <dd class="font-medium" :class="me.verified ? 'text-success' : 'text-muted'">
-                  {{ me.verified ? 'Verified' : 'Pending' }}
+              <div
+                v-for="row in privateRows"
+                :key="row.label"
+                class="flex items-center justify-between gap-4"
+              >
+                <dt class="text-muted">{{ row.label }}</dt>
+                <dd class="max-w-[60%] truncate text-right font-medium text-body">
+                  {{ valueOrDash(row.value) }}
                 </dd>
+              </div>
+              <div v-if="memberSince" class="flex items-center justify-between gap-4">
+                <dt class="text-muted">Member since</dt>
+                <dd class="font-medium text-body">{{ memberSince }}</dd>
               </div>
             </dl>
             <p class="mt-4 text-xs leading-relaxed text-muted">
-              Email and username changes are handled by support during v2.0.
+              Only you can see these details. Email and username changes are handled by support during
+              v2.0.
             </p>
           </BaseCard>
         </div>

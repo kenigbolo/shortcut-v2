@@ -62,7 +62,7 @@ onMounted(() => {
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-strong dark:text-brand">
               Controlled vocabulary
             </p>
-            <h1 class="mt-2 text-4xl font-extrabold tracking-[-0.04em] text-body sm:text-5xl">
+            <h1 tabindex="-1" class="mt-2 text-4xl font-extrabold tracking-[-0.04em] text-body sm:text-5xl">
               The port network.
             </h1>
             <p class="mt-4 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
@@ -125,7 +125,7 @@ onMounted(() => {
               </h2>
             </div>
             <span
-              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-strong dark:text-brand"
+              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-strong dark:text-brand"
               aria-hidden="true"
             >
               <svg
@@ -144,11 +144,11 @@ onMounted(() => {
           </div>
 
           <dl class="mt-5 grid grid-cols-2 gap-2 text-sm">
-            <div class="rounded-lg border border-hairline bg-surface-soft px-3 py-2">
+            <div class="rounded-xl border border-hairline bg-surface-soft px-3 py-2">
               <dt class="text-[10px] font-medium uppercase tracking-[0.12em] text-muted">Latitude</dt>
               <dd class="mt-0.5 font-semibold text-body">{{ coordinate(port.lat, 'N', 'S') }}</dd>
             </div>
-            <div class="rounded-lg border border-hairline bg-surface-soft px-3 py-2">
+            <div class="rounded-xl border border-hairline bg-surface-soft px-3 py-2">
               <dt class="text-[10px] font-medium uppercase tracking-[0.12em] text-muted">Longitude</dt>
               <dd class="mt-0.5 font-semibold text-body">{{ coordinate(port.lon, 'E', 'W') }}</dd>
             </div>

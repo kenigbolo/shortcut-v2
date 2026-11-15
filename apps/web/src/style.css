@@ -79,7 +79,7 @@
   --color-focus: var(--focus);
 
   --radius-card: 1rem;
-  --radius-panel: 1.25rem;
+  --radius-panel: 1rem;
   --shadow-card: var(--shadow-soft);
   --shadow-float: var(--shadow-lift);
 }

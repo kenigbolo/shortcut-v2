@@ -13,6 +13,7 @@ const { isDark, toggleTheme } = useTheme()
 const mobileOpen = ref(false)
 const menuOpen = ref(false)
 const userMenu = ref<HTMLElement | null>(null)
+const menuButton = ref<HTMLButtonElement | null>(null)
 
 const initials = computed(() => {
   const name = auth.user?.username?.trim() ?? ''
@@ -21,6 +22,17 @@ const initials = computed(() => {
 })
 
 const roleLabel = computed(() => (auth.user ? ROLE_LABELS[auth.user.role] : ''))
+
+/**
+ * True while the session probe has not answered yet. The header stays neutral
+ * instead of flashing the signed-out links.
+ */
+const sessionUnknown = computed(() => auth.sessionUnknown)
+
+const sessionStatusText = computed(() => {
+  if (!sessionUnknown.value) return ''
+  return auth.loading ? 'Checking your session…' : 'We could not verify your session.'
+})
 
 watch(
   () => route.fullPath,
@@ -39,10 +51,12 @@ function onDocumentClick(event: MouseEvent): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
+  if (event.key !== 'Escape') return
+  if (menuOpen.value) {
     menuOpen.value = false
-    mobileOpen.value = false
+    menuButton.value?.focus()
   }
+  mobileOpen.value = false
 }
 
 onMounted(() => {
@@ -100,14 +114,14 @@ async function handleLogout(): Promise<void> {
       <nav class="ml-4 hidden items-center gap-1 md:flex" aria-label="Main navigation">
         <RouterLink
           to="/"
-          class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:text-body"
+          class="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-body"
           active-class="text-body"
         >
           Home
         </RouterLink>
         <RouterLink
           to="/ports"
-          class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:text-body"
+          class="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-body"
           active-class="text-body"
         >
           Ports
@@ -115,7 +129,7 @@ async function handleLogout(): Promise<void> {
         <RouterLink
           v-if="auth.isAuthenticated"
           to="/profile"
-          class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:text-body"
+          class="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-body"
           active-class="text-body"
         >
           Profile
@@ -162,14 +176,14 @@ async function handleLogout(): Promise<void> {
         <template v-if="auth.isAuthenticated">
           <div ref="userMenu" class="relative hidden sm:block">
             <button
+              ref="menuButton"
               type="button"
               class="flex min-h-11 items-center gap-2 rounded-xl border border-hairline bg-surface px-2.5 py-1.5 text-sm font-semibold text-body shadow-card transition-colors hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              aria-haspopup="menu"
               :aria-expanded="menuOpen"
               @click="menuOpen = !menuOpen"
             >
               <span
-                class="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-soft text-[11px] font-bold text-brand-strong dark:text-brand"
+                class="flex h-7 w-7 items-center justify-center rounded-xl bg-brand-soft text-[11px] font-bold text-brand-strong dark:text-brand"
                 aria-hidden="true"
               >
                 {{ initials }}
@@ -194,7 +208,6 @@ async function handleLogout(): Promise<void> {
               <div
                 v-if="menuOpen"
                 class="absolute right-0 top-[calc(100%+0.5rem)] w-64 overflow-hidden rounded-card border border-hairline bg-surface p-2 shadow-float"
-                role="menu"
                 aria-label="Account menu"
               >
                 <div class="border-b border-hairline px-3 pb-3 pt-2">
@@ -208,16 +221,14 @@ async function handleLogout(): Promise<void> {
                 </div>
                 <RouterLink
                   to="/profile"
-                  class="mt-1 flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
-                  role="menuitem"
+                  class="mt-1 flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
                   @click="menuOpen = false"
                 >
                   Profile settings
                 </RouterLink>
                 <button
                   type="button"
-                  class="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-soft"
-                  role="menuitem"
+                  class="flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-soft"
                   @click="handleLogout"
                 >
                   Sign out
@@ -262,18 +273,31 @@ async function handleLogout(): Promise<void> {
         </template>
 
         <template v-else>
-          <RouterLink
-            to="/login"
-            class="hidden min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-body transition-colors hover:bg-surface-soft sm:inline-flex"
-          >
-            Sign in
-          </RouterLink>
-          <RouterLink
-            to="/register"
-            class="hidden min-h-11 items-center rounded-xl bg-brand px-4 text-sm font-semibold text-ink shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-strong sm:inline-flex"
-          >
-            Get started
-          </RouterLink>
+          <template v-if="sessionUnknown">
+            <span
+              class="hidden h-11 w-24 animate-pulse rounded-xl bg-surface-soft sm:block"
+              aria-hidden="true"
+            />
+            <span
+              class="hidden h-11 w-28 animate-pulse rounded-xl bg-surface-soft sm:block"
+              aria-hidden="true"
+            />
+            <span class="sr-only">{{ sessionStatusText }}</span>
+          </template>
+          <template v-else>
+            <RouterLink
+              to="/login"
+              class="hidden min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-body transition-colors hover:bg-surface-soft sm:inline-flex"
+            >
+              Sign in
+            </RouterLink>
+            <RouterLink
+              to="/register"
+              class="hidden min-h-11 items-center rounded-xl bg-brand px-4 text-sm font-semibold text-ink shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-strong sm:inline-flex"
+            >
+              Get started
+            </RouterLink>
+          </template>
           <button
             type="button"
             class="flex h-11 w-11 items-center justify-center rounded-xl border border-hairline bg-surface text-body shadow-card transition-colors hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:hidden"
@@ -320,20 +344,20 @@ async function handleLogout(): Promise<void> {
         <nav class="flex flex-col gap-1" aria-label="Mobile navigation">
           <RouterLink
             to="/"
-            class="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
+            class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
           >
             Home
           </RouterLink>
           <RouterLink
             to="/ports"
-            class="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
+            class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
           >
             Ports
           </RouterLink>
           <RouterLink
             v-if="auth.isAuthenticated"
             to="/profile"
-            class="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
+            class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
           >
             Profile
           </RouterLink>
@@ -343,7 +367,7 @@ async function handleLogout(): Promise<void> {
           <template v-if="auth.isAuthenticated">
             <div class="flex items-center gap-3 px-3 py-2">
               <span
-                class="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-xs font-bold text-brand-strong dark:text-brand"
+                class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-xs font-bold text-brand-strong dark:text-brand"
                 aria-hidden="true"
               >
                 {{ initials }}

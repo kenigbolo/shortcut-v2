@@ -13,7 +13,7 @@ const router = useRouter()
       <p class="text-xs font-semibold uppercase tracking-[0.18em] text-brand-strong dark:text-brand">
         404 — Off course
       </p>
-      <h1 class="mt-3 text-4xl font-extrabold tracking-[-0.04em] text-body">
+      <h1 tabindex="-1" class="mt-3 text-4xl font-extrabold tracking-[-0.04em] text-body">
         This route is not on the chart.
       </h1>
       <p class="mt-4 text-sm leading-relaxed text-muted">
