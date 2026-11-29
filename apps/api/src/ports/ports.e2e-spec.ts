@@ -24,6 +24,10 @@ describe('Ports (e2e)', () => {
 
     prisma = app.get(PrismaService);
     // Start from a known state so counts and idempotency assertions are deterministic.
+    // Cargo/Ship reference ports with ON DELETE RESTRICT, so children go first.
+    await prisma.matchScore.deleteMany();
+    await prisma.cargo.deleteMany();
+    await prisma.ship.deleteMany();
     await prisma.port.deleteMany();
     await seedPorts(prisma);
   });
