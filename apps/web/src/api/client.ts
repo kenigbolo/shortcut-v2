@@ -1,6 +1,11 @@
 import axios, { isAxiosError, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type {
   AuthUser,
+  Cargo,
+  CargoFilters,
+  CreateCargoPayload,
+  CreateShipPayload,
+  ListingResponse,
   LoginPayload,
   Me,
   Port,
@@ -8,6 +13,10 @@ import type {
   ProfilePatch,
   PublicUser,
   RegisterPayload,
+  Ship,
+  ShipFilters,
+  UpdateCargoPayload,
+  UpdateShipPayload,
 } from '@/types/api'
 
 const baseURL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
@@ -130,4 +139,24 @@ export const usersApi = {
 
 export const portsApi = {
   list: (params: PortsQuery = {}) => api.get<Port[]>('/ports', { params }),
+}
+
+export const cargosApi = {
+  /** Filters are passed straight to axios; `undefined` keys are left unset. */
+  list: (filters: CargoFilters = {}) => api.get<ListingResponse<Cargo>>('/cargos', { params: filters }),
+  get: (id: string) => api.get<Cargo>(`/cargos/${encodeURIComponent(id)}`),
+  create: (payload: CreateCargoPayload) => api.post<Cargo>('/cargos', payload),
+  update: (id: string, patch: UpdateCargoPayload) =>
+    api.patch<Cargo>(`/cargos/${encodeURIComponent(id)}`, patch),
+  cancel: (id: string) => api.delete<Cargo>(`/cargos/${encodeURIComponent(id)}`),
+}
+
+export const shipsApi = {
+  /** Filters are passed straight to axios; `undefined` keys are left unset. */
+  list: (filters: ShipFilters = {}) => api.get<ListingResponse<Ship>>('/ships', { params: filters }),
+  get: (id: string) => api.get<Ship>(`/ships/${encodeURIComponent(id)}`),
+  create: (payload: CreateShipPayload) => api.post<Ship>('/ships', payload),
+  update: (id: string, patch: UpdateShipPayload) =>
+    api.patch<Ship>(`/ships/${encodeURIComponent(id)}`, patch),
+  cancel: (id: string) => api.delete<Ship>(`/ships/${encodeURIComponent(id)}`),
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
-import { api, setUnauthorizedHandler } from '@/api/client'
+import { api, cargosApi, setUnauthorizedHandler, shipsApi } from '@/api/client'
+import type { CargoFilters, ShipFilters } from '@/types/api'
 
 function ok(config: InternalAxiosRequestConfig, data: unknown = {}): AxiosResponse {
   return {
@@ -175,5 +176,82 @@ describe('api client', () => {
 
     expect(calls).toEqual(['/users/me'])
     expect(unauthorized).not.toHaveBeenCalled()
+  })
+
+  it('passes cargo and ship filters as raw axios params', async () => {
+    const configs: InternalAxiosRequestConfig[] = []
+    api.defaults.adapter = async (config) => {
+      configs.push(config)
+      return ok(config, { data: [], total: 0, page: 1, limit: 20 })
+    }
+
+    const cargoFilters: CargoFilters = {
+      presentPort: 'port-1',
+      type: 'BULK',
+      minWeight: '100',
+      maxWeight: undefined,
+      status: 'CLOSED',
+      owner: 'me',
+      page: 2,
+      limit: 10,
+    }
+    const shipFilters: ShipFilters = {
+      minSpace: '500',
+      maxSpace: undefined,
+      type: 'TANKER',
+      owner: 'me',
+    }
+
+    await cargosApi.list(cargoFilters)
+    await shipsApi.list(shipFilters)
+
+    expect(configs.map((config) => config.url)).toEqual(['/cargos', '/ships'])
+    expect(configs[0]?.method).toBe('get')
+    expect(configs[0]?.params).toEqual(cargoFilters)
+    expect(configs[1]?.params).toEqual(shipFilters)
+    // `undefined` stays undefined (axios omits it) and no boolean was introduced.
+    expect(JSON.stringify(configs[0]?.params)).not.toContain('undefined')
+    expect(JSON.stringify(configs[0]?.params)).not.toContain('false')
+    expect(JSON.stringify(configs[1]?.params)).toContain('"owner":"me"')
+  })
+
+  it('routes listing detail and mutations to the right endpoints', async () => {
+    api.defaults.adapter = async (config) => {
+      calls.push(`${config.method?.toUpperCase()} ${config.url}`)
+      return ok(config, { id: 'listing-1' })
+    }
+
+    await cargosApi.get('cargo/1')
+    await cargosApi.create({
+      weight: '10',
+      type: 'BULK',
+      presentPortId: 'p1',
+      destinationPortId: 'p2',
+      arrivalDate: '2026-12-01',
+    })
+    await cargosApi.update('cargo-1', { status: 'CLOSED' })
+    await cargosApi.cancel('cargo-1')
+    await shipsApi.get('ship/1')
+    await shipsApi.create({
+      grossTonne: '1',
+      deadWeight: '2',
+      type: 'OTHER',
+      presentPortId: 'p1',
+      departureDate: '2026-12-01',
+      availableSpace: '1',
+    })
+    await shipsApi.update('ship-1', { status: 'CLOSED' })
+    await shipsApi.cancel('ship-1')
+
+    expect(calls).toEqual([
+      'GET /cargos/cargo%2F1',
+      'POST /cargos',
+      'PATCH /cargos/cargo-1',
+      'DELETE /cargos/cargo-1',
+      'GET /ships/ship%2F1',
+      'POST /ships',
+      'PATCH /ships/ship-1',
+      'DELETE /ships/ship-1',
+    ])
   })
 })
