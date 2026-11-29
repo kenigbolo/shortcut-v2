@@ -6,9 +6,17 @@ import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { PortsModule } from './ports/ports.module.js';
 import { CargosModule } from './cargos/cargos.module.js';
+import { ShipsModule } from './ships/ships.module.js';
 
 @Module({
-  imports: [PrismaModule, AuthModule, UsersModule, PortsModule, CargosModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    UsersModule,
+    PortsModule,
+    CargosModule,
+    ShipsModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })
