@@ -256,10 +256,10 @@ model Deal {
   id         String     @id @default(cuid())
   auctionId String     @unique
   auction   Auction    @relation("DealAuction", fields: [auctionId], references: [id], onDelete: Cascade)
-  cargoId    String
-  cargo      Cargo       @relation("DealCargo", fields: [cargoId], references: [id], onDelete: Cascade)
-  shipId     String
-  ship       Ship        @relation("DealShip", fields: [shipId], references: [id], onDelete: Cascade)
+  cargoId    String?
+  cargo      Cargo?     @relation("DealCargo", fields: [cargoId], references: [id], onDelete: Cascade)
+  shipId     String?
+  ship       Ship?      @relation("DealShip", fields: [shipId], references: [id], onDelete: Cascade)
   buyerId    String
   buyer      User       @relation("DealBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
   sellerId   String
