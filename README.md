@@ -53,7 +53,7 @@ Open http://localhost:5173.
 ## Full stack via Docker
 
 ```bash
-cp .env.example .env   # optional, defaults are dev-safe
+cp .env.example .env   # required — set JWT secrets before booting the API
 docker compose up --build
 ```
 
@@ -92,7 +92,7 @@ CI runs API build/unit/e2e and web unit/build on every push or PR. The smoke job
 
 ## Environment
 
-See `.env.example` (root) and `apps/api/.env.example`. Never commit `.env`.
+See the root `.env.example`; copy it to `apps/api/.env` for local API runs as shown above. Never commit `.env`.
 
 ## Layout
 
