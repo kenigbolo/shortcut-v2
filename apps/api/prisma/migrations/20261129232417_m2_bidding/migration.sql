@@ -39,8 +39,8 @@ CREATE TABLE "Bid" (
 CREATE TABLE "Deal" (
     "id" TEXT NOT NULL,
     "auctionId" TEXT NOT NULL,
-    "cargoId" TEXT,
-    "shipId" TEXT,
+    "cargoId" TEXT NOT NULL,
+    "shipId" TEXT NOT NULL,
     "buyerId" TEXT NOT NULL,
     "sellerId" TEXT NOT NULL,
     "price" DECIMAL(12,2) NOT NULL,
