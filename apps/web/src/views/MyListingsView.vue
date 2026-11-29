@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
@@ -12,12 +12,16 @@ import type { Cargo, Ship } from '@/types/api'
 
 type Tab = 'cargo' | 'ship'
 
+const tabs: Tab[] = ['cargo', 'ship']
+
 const cargoStore = useCargoStore()
 const shipStore = useShipStore()
 
 const activeTab = ref<Tab>('cargo')
 const actionError = ref<string | null>(null)
 const cancellingId = ref<string | null>(null)
+const cargoTabRef = ref<HTMLButtonElement | null>(null)
+const shipTabRef = ref<HTMLButtonElement | null>(null)
 
 const cargoItems = computed(() => cargoStore.items)
 const shipItems = computed(() => shipStore.items)
@@ -29,6 +33,10 @@ const loading = computed(() =>
 const listError = computed(() =>
   activeTab.value === 'cargo' ? cargoStore.error : shipStore.error,
 )
+
+function tabRef(tab: Tab): HTMLButtonElement | null {
+  return tab === 'cargo' ? cargoTabRef.value : shipTabRef.value
+}
 
 function formatType(value: string): string {
   const words = value.toLowerCase().split('_')
@@ -65,9 +73,34 @@ function loadActive(): void {
   else void loadShip()
 }
 
+async function focusTab(tab: Tab): Promise<void> {
+  await nextTick()
+  tabRef(tab)?.focus()
+}
+
 function switchTab(tab: Tab): void {
   if (activeTab.value === tab) return
   activeTab.value = tab
+}
+
+async function onTabKeydown(event: KeyboardEvent, current: Tab): Promise<void> {
+  const currentIndex = tabs.indexOf(current)
+  let next: Tab | null = null
+
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+    next = tabs[(currentIndex + 1) % tabs.length] ?? current
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    next = tabs[(currentIndex - 1 + tabs.length) % tabs.length] ?? current
+  } else if (event.key === 'Home') {
+    next = 'cargo'
+  } else if (event.key === 'End') {
+    next = 'ship'
+  }
+
+  if (!next) return
+  event.preventDefault()
+  switchTab(next)
+  await focusTab(next)
 }
 
 async function cancelCargo(id: string): Promise<void> {
@@ -138,10 +171,12 @@ onMounted(() => {
     >
       <button
         id="my-listings-cargo-tab"
+        ref="cargoTabRef"
         type="button"
         role="tab"
         :aria-selected="activeTab === 'cargo'"
         aria-controls="my-listings-cargo-panel"
+        :tabindex="activeTab === 'cargo' ? 0 : -1"
         class="min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         :class="
           activeTab === 'cargo'
@@ -149,15 +184,18 @@ onMounted(() => {
             : 'text-muted hover:text-body'
         "
         @click="switchTab('cargo')"
+        @keydown="onTabKeydown($event, 'cargo')"
       >
         My cargo
       </button>
       <button
         id="my-listings-ship-tab"
+        ref="shipTabRef"
         type="button"
         role="tab"
         :aria-selected="activeTab === 'ship'"
         aria-controls="my-listings-ship-panel"
+        :tabindex="activeTab === 'ship' ? 0 : -1"
         class="min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         :class="
           activeTab === 'ship'
@@ -165,6 +203,7 @@ onMounted(() => {
             : 'text-muted hover:text-body'
         "
         @click="switchTab('ship')"
+        @keydown="onTabKeydown($event, 'ship')"
       >
         My ships
       </button>
@@ -182,11 +221,11 @@ onMounted(() => {
     </Transition>
 
     <div
-      v-if="activeTab === 'cargo'"
       id="my-listings-cargo-panel"
       role="tabpanel"
       aria-labelledby="my-listings-cargo-tab"
       class="mt-6"
+      :hidden="activeTab !== 'cargo'"
     >
       <div v-if="loading && cargoItems.length === 0" class="space-y-4" role="status">
         <p class="sr-only">Loading your cargo listings…</p>
@@ -256,11 +295,11 @@ onMounted(() => {
     </div>
 
     <div
-      v-else
       id="my-listings-ship-panel"
       role="tabpanel"
       aria-labelledby="my-listings-ship-tab"
       class="mt-6"
+      :hidden="activeTab !== 'ship'"
     >
       <div v-if="loading && shipItems.length === 0" class="space-y-4" role="status">
         <p class="sr-only">Loading your ship listings…</p>

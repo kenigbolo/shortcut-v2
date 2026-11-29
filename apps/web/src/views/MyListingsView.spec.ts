@@ -143,7 +143,7 @@ describe('MyListingsView', () => {
   })
 
   it('cancels cargo after confirmation and refreshes list', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.mocked(cargosApi.cancel).mockResolvedValue(response({ ...cargo, status: 'CANCELLED' }))
     const { wrapper } = await render()
 
@@ -151,8 +151,21 @@ describe('MyListingsView', () => {
     await cancel!.trigger('click')
     await flushPromises()
 
+    expect(confirm).toHaveBeenCalled()
     expect(cargosApi.cancel).toHaveBeenCalledWith('cargo-1')
     expect(cargosApi.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not cancel cargo when confirmation is declined', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const { wrapper } = await render()
+
+    const cancel = wrapper.findAll('button').find((b) => b.text() === 'Cancel')
+    await cancel!.trigger('click')
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalled()
+    expect(cargosApi.cancel).not.toHaveBeenCalled()
   })
 
   it('shows visible feedback when cancel fails', async () => {
@@ -167,5 +180,46 @@ describe('MyListingsView', () => {
     expect(wrapper.findAll('[role="alert"]').map((n) => n.text()).join(' ')).toContain(
       'Cancel blocked',
     )
+  })
+
+  it('keeps both tab panels mounted and toggles visibility', async () => {
+    const { wrapper } = await render()
+
+    const cargoPanel = wrapper.find('#my-listings-cargo-panel')
+    const shipPanel = wrapper.find('#my-listings-ship-panel')
+    expect(cargoPanel.exists()).toBe(true)
+    expect(shipPanel.exists()).toBe(true)
+    expect((cargoPanel.element as HTMLElement).hidden).toBe(false)
+    expect((shipPanel.element as HTMLElement).hidden).toBe(true)
+
+    await wrapper.find('#my-listings-ship-tab').trigger('click')
+    await flushPromises()
+
+    expect((cargoPanel.element as HTMLElement).hidden).toBe(true)
+    expect((shipPanel.element as HTMLElement).hidden).toBe(false)
+  })
+
+  it('supports keyboard tab switching with arrows and home/end', async () => {
+    const { wrapper } = await render()
+    const cargoTab = wrapper.find('#my-listings-cargo-tab')
+    const shipTab = wrapper.find('#my-listings-ship-tab')
+
+    expect(cargoTab.attributes('tabindex')).toBe('0')
+    expect(shipTab.attributes('tabindex')).toBe('-1')
+
+    await cargoTab.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(shipTab.attributes('aria-selected')).toBe('true')
+    expect(cargoTab.attributes('aria-selected')).toBe('false')
+    expect(shipTab.attributes('tabindex')).toBe('0')
+
+    await shipTab.trigger('keydown', { key: 'Home' })
+    await flushPromises()
+    expect(cargoTab.attributes('aria-selected')).toBe('true')
+    expect(shipTab.attributes('aria-selected')).toBe('false')
+
+    await cargoTab.trigger('keydown', { key: 'End' })
+    await flushPromises()
+    expect(shipTab.attributes('aria-selected')).toBe('true')
   })
 })
