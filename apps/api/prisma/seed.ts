@@ -1,5 +1,13 @@
 import { pathToFileURL } from 'node:url';
-import { PrismaClient } from '@prisma/client';
+import {
+  CargoStatus,
+  CargoType,
+  PrismaClient,
+  Role,
+  ShipStatus,
+  ShipType,
+} from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 
 /** European short-sea/bulk ports used for local development and tests. */
 export const ports = [
@@ -37,12 +45,210 @@ export async function seedPorts(prisma: Pick<PrismaClient, 'port'>) {
   return prisma.port.createMany({ data: ports, skipDuplicates: true });
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const BCRYPT_COST = 12;
+const DEMO_PASSWORD = 'DemoPass1!';
+const demoListingPorts = [
+  'Rotterdam',
+  'Hamburg',
+  'Antwerp',
+  'Felixstowe',
+  'Le Havre',
+  'Barcelona',
+  'Zeebrugge',
+  'Gothenburg',
+];
+
+export type ListingSeedClient = Pick<
+  PrismaClient,
+  'user' | 'cargoOwnerProfile' | 'shipOwnerProfile' | 'port' | 'cargo' | 'ship'
+>;
+
+async function upsertDemoUser(
+  prisma: Pick<PrismaClient, 'user'>,
+  email: string,
+  username: string,
+  role: Role,
+) {
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, BCRYPT_COST);
+  return prisma.user.upsert({
+    where: { email },
+    create: { email, username, passwordHash, role, verified: true },
+    // Keep credentials stable across repeat seeds; only create sets the hash.
+    update: { role, verified: true },
+  });
+}
+
+/**
+ * Idempotent demo listings for local browsing. Users, profiles and listings
+ * are upserted by stable keys, so repeat runs update rather than duplicate.
+ */
+export async function seedListings(prisma: ListingSeedClient) {
+  const cargoOwner = await upsertDemoUser(
+    prisma,
+    'cargo-demo@shortcut.test',
+    'cargo-demo',
+    Role.CARGO_OWNER,
+  );
+  const cargoProfile = {
+    firstName: 'Cargo',
+    lastName: 'Demo',
+    country: 'Netherlands',
+    company: 'Shortcut Demo Freight',
+  };
+  await prisma.cargoOwnerProfile.upsert({
+    where: { userId: cargoOwner.id },
+    create: { userId: cargoOwner.id, ...cargoProfile },
+    update: cargoProfile,
+  });
+
+  const shipOwner = await upsertDemoUser(
+    prisma,
+    'ship-demo@shortcut.test',
+    'ship-demo',
+    Role.SHIP_OWNER,
+  );
+  const shipProfile = {
+    firstName: 'Ship',
+    lastName: 'Demo',
+    country: 'Belgium',
+    company: 'Shortcut Demo Shipping',
+    companyName: 'Shortcut Demo Shipping',
+    companyAddress: 'Zeebrugge, Belgium',
+  };
+  await prisma.shipOwnerProfile.upsert({
+    where: { userId: shipOwner.id },
+    create: { userId: shipOwner.id, ...shipProfile },
+    update: shipProfile,
+  });
+
+  const seededPorts = await prisma.port.findMany({
+    where: { name: { in: demoListingPorts } },
+    select: { id: true, name: true },
+  });
+  const portIds = new Map(seededPorts.map(({ id, name }) => [name, id]));
+  const portId = (name: string) => {
+    const id = portIds.get(name);
+    if (!id) {
+      throw new Error(
+        `Port "${name}" is missing; run seedPorts before seedListings`,
+      );
+    }
+    return id;
+  };
+  const inDays = (days: number) => new Date(Date.now() + days * DAY_MS);
+
+  const cargos = [
+    {
+      id: 'demo-cargo-rotterdam-hamburg',
+      ownerId: cargoOwner.id,
+      weight: '1250.500',
+      volume: '980.000',
+      density: '1.276',
+      type: CargoType.BULK,
+      presentPortId: portId('Rotterdam'),
+      destinationPortId: portId('Hamburg'),
+      arrivalDate: inDays(7),
+      status: CargoStatus.OPEN,
+      description: 'Steel coils for German distribution',
+    },
+    {
+      id: 'demo-cargo-antwerp-felixstowe',
+      ownerId: cargoOwner.id,
+      weight: '480.000',
+      volume: '620.000',
+      density: '0.774',
+      type: CargoType.CONTAINER,
+      presentPortId: portId('Antwerp'),
+      destinationPortId: portId('Felixstowe'),
+      arrivalDate: inDays(10),
+      status: CargoStatus.OPEN,
+      description: 'Containerised consumer goods',
+    },
+    {
+      id: 'demo-cargo-lehavre-barcelona',
+      ownerId: cargoOwner.id,
+      weight: '800.250',
+      volume: '950.000',
+      density: '0.842',
+      type: CargoType.LIQUID,
+      presentPortId: portId('Le Havre'),
+      destinationPortId: portId('Barcelona'),
+      arrivalDate: inDays(14),
+      status: CargoStatus.OPEN,
+      description: 'Food-grade vegetable oil in flexitanks',
+    },
+  ];
+
+  const ships = [
+    {
+      id: 'demo-ship-rotterdam-hamburg',
+      ownerId: shipOwner.id,
+      grossTonne: '4200.000',
+      deadWeight: '6500.000',
+      imo: '9356821',
+      type: ShipType.BULK_CARRIER,
+      presentPortId: portId('Rotterdam'),
+      destinationPortId: portId('Hamburg'),
+      departureDate: inDays(5),
+      availableSpace: '3200.000',
+      price: '18.50',
+      status: ShipStatus.OPEN,
+    },
+    {
+      id: 'demo-ship-antwerp-felixstowe',
+      ownerId: shipOwner.id,
+      grossTonne: '8500.000',
+      deadWeight: '11000.000',
+      imo: '9784523',
+      type: ShipType.CONTAINER,
+      presentPortId: portId('Antwerp'),
+      destinationPortId: portId('Felixstowe'),
+      departureDate: inDays(8),
+      availableSpace: '6200.000',
+      price: '24.00',
+      status: ShipStatus.OPEN,
+    },
+    {
+      id: 'demo-ship-zeebrugge-gothenburg',
+      ownerId: shipOwner.id,
+      grossTonne: '5600.000',
+      deadWeight: '8200.000',
+      imo: '9467315',
+      type: ShipType.TANKER,
+      presentPortId: portId('Zeebrugge'),
+      destinationPortId: portId('Gothenburg'),
+      departureDate: inDays(12),
+      availableSpace: '4500.000',
+      price: '21.75',
+      status: ShipStatus.OPEN,
+    },
+  ];
+
+  for (const { id, ...data } of cargos) {
+    await prisma.cargo.upsert({
+      where: { id },
+      create: { id, ...data },
+      update: data,
+    });
+  }
+  for (const { id, ...data } of ships) {
+    await prisma.ship.upsert({
+      where: { id },
+      create: { id, ...data },
+      update: data,
+    });
+  }
+}
+
 const isEntrypoint =
-  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isEntrypoint) {
   const prisma = new PrismaClient();
   seedPorts(prisma)
+    .then(() => seedListings(prisma))
     .catch((e) => {
       console.error(e);
       process.exit(1);
