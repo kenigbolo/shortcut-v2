@@ -105,8 +105,9 @@ onMounted(() => {
     <div
       v-if="cargoStore.loading && cargoStore.items.length === 0"
       class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-      aria-label="Loading cargo listings"
+      role="status"
     >
+      <p class="sr-only">Loading cargo listings…</p>
       <BaseCard v-for="n in 6" :key="n" padding="md">
         <SkeletonBlock width="40%" height="0.8rem" />
         <SkeletonBlock class="mt-4" width="80%" height="1.2rem" />

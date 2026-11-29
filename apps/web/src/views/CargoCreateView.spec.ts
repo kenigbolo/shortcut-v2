@@ -110,6 +110,16 @@ describe('cargo create view', () => {
     expect(wrapper.text()).toContain('Origin port is required.')
     expect(wrapper.text()).toContain('Destination port is required.')
     expect(wrapper.text()).toContain('Arrival date is required.')
+    expect(wrapper.find('#cargo-origin-port').attributes('aria-describedby')).toBe(
+      'cargo-origin-port-error',
+    )
+    expect(wrapper.find('#cargo-origin-port-error').text()).toContain('Origin port is required.')
+    expect(wrapper.find('#cargo-destination-port').attributes('aria-describedby')).toBe(
+      'cargo-destination-port-error',
+    )
+    expect(wrapper.find('#cargo-destination-port-error').text()).toContain(
+      'Destination port is required.',
+    )
   })
 
   it('rejects an arrival date in the past', async () => {

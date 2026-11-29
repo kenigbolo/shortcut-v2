@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
@@ -20,6 +20,7 @@ const listing = computed(() =>
   cargoStore.current?.id === id.value ? cargoStore.current : null,
 )
 const isOwner = computed(() => Boolean(auth.user && listing.value?.ownerId === auth.user.id))
+const cancelError = ref<string | null>(null)
 
 const typeLabel = computed(() => formatType(listing.value?.type ?? ''))
 const ownerUsername = computed(() => listing.value?.owner?.username ?? 'Unknown')
@@ -59,8 +60,14 @@ async function cancel(): Promise<void> {
     'Cancel this cargo listing? It will no longer be visible to other members.',
   )
   if (!confirmed) return
+
+  cancelError.value = null
   const updated = await cargoStore.cancel(id.value)
-  if (updated) await router.push('/my-listings')
+  if (!updated) {
+    cancelError.value = cargoStore.error ?? 'Could not cancel this cargo listing.'
+    return
+  }
+  await router.push('/my-listings')
 }
 
 onMounted(load)
@@ -114,6 +121,17 @@ onMounted(load)
     </BaseCard>
 
     <template v-else-if="listing">
+      <Transition name="fade">
+        <Toast
+          v-if="cancelError"
+          class="mt-6"
+          :message="cancelError"
+          tone="error"
+          dismissible
+          @dismiss="cancelError = null"
+        />
+      </Transition>
+
       <div class="mt-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div class="flex flex-wrap items-center gap-3">

@@ -134,6 +134,21 @@ describe('cargo detail view', () => {
     expect(router.currentRoute.value.path).toBe('/my-listings')
   })
 
+  it('shows visible feedback when cancelling fails', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.mocked(cargosApi.cancel).mockRejectedValue(new Error('Cancel blocked'))
+    const { wrapper, router } = await render()
+
+    const cancel = wrapper.findAll('button').find((button) => button.text() === 'Cancel listing')
+    await cancel!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/cargos/cargo-1')
+    expect(wrapper.findAll('[role="alert"]').map((node) => node.text()).join(' ')).toContain(
+      'Cancel blocked',
+    )
+  })
+
   it('leaves the listing alone when cancellation is declined', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { wrapper } = await render()

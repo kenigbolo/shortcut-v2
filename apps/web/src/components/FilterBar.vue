@@ -5,7 +5,6 @@ import BaseInput from '@/components/BaseInput.vue'
 import BaseSelect from '@/components/BaseSelect.vue'
 import FormField from '@/components/FormField.vue'
 import PortSelect from '@/components/PortSelect.vue'
-import { useAuthStore } from '@/stores/auth'
 import {
   CARGO_TYPES,
   LISTING_STATUSES,
@@ -33,6 +32,7 @@ interface FilterState {
   fromDate?: string
   toDate?: string
   status?: CargoStatus
+  owner?: 'me'
 }
 
 const props = withDefaults(
@@ -41,8 +41,10 @@ const props = withDefaults(
     filters?: CargoFilters | ShipFilters
     ports?: readonly PortOption[]
     loading?: boolean
+    /** Explicit owner view (e.g. "my listings"), independent of the filters. */
+    ownerMode?: boolean
   }>(),
-  { loading: false },
+  { loading: false, ownerMode: false },
 )
 
 const emit = defineEmits<{
@@ -50,26 +52,33 @@ const emit = defineEmits<{
   search: [filters: CargoFilters | ShipFilters]
 }>()
 
-const auth = useAuthStore()
-
 /**
- * Anonymous visitors must not be able to ask for closed or cancelled
- * listings, even if a stale filter from a signed-in session says otherwise.
+ * The browse API forces status=OPEN unless owner=me, so only an explicit
+ * owner view may offer closed/cancelled statuses. Being signed in alone is
+ * not enough.
  */
-const canViewAllStatuses = computed(() => Boolean(auth.user))
+const canViewAllStatuses = computed(
+  () => props.ownerMode || props.filters?.owner === 'me',
+)
+
+function sanitizedStatus(status?: CargoStatus): CargoStatus {
+  if (!canViewAllStatuses.value) return 'OPEN'
+  return status && LISTING_STATUSES.includes(status) ? status : 'OPEN'
+}
 
 function initialState(): FilterState {
   const supplied = props.filters ?? {}
   return {
     ...supplied,
-    status: canViewAllStatuses.value ? (supplied.status ?? 'OPEN') : 'OPEN',
+    owner: canViewAllStatuses.value ? (supplied.owner ?? 'me') : supplied.owner,
+    status: sanitizedStatus(supplied.status),
   }
 }
 
 const draft = reactive<FilterState>(initialState())
 
 watch(
-  () => props.filters,
+  [() => props.filters, () => props.ownerMode],
   () => Object.assign(draft, initialState()),
   { deep: true },
 )
@@ -102,7 +111,8 @@ function payload(): CargoFilters | ShipFilters {
     destinationPort: draft.destinationPort || undefined,
     fromDate: draft.fromDate || undefined,
     toDate: draft.toDate || undefined,
-    status: (canViewAllStatuses.value ? draft.status : 'OPEN') ?? 'OPEN',
+    owner: canViewAllStatuses.value ? (draft.owner ?? 'me') : undefined,
+    status: sanitizedStatus(draft.status),
   }
 
   if (props.mode === 'cargo') {
@@ -242,7 +252,7 @@ function clear(): void {
       <FormField
         label="Status"
         :field-id="`${mode}-filter-status`"
-        :hint="canViewAllStatuses ? undefined : 'Only open listings are visible when signed out.'"
+        :hint="canViewAllStatuses ? undefined : 'Browse results are always open listings.'"
       >
         <BaseSelect
           :id="`${mode}-filter-status`"

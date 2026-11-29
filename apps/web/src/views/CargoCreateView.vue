@@ -202,6 +202,9 @@ onMounted(() => {
               :ports="portsStore.ports"
               :placeholder="portsStore.loading ? 'Loading ports…' : 'Select a port'"
               :invalid="Boolean(showError('presentPortId'))"
+              :aria-describedby="
+                showError('presentPortId') ? 'cargo-origin-port-error' : undefined
+              "
               @update:model-value="
                 (value) => {
                   form.presentPortId = value
@@ -210,7 +213,12 @@ onMounted(() => {
               "
               @blur="touched.presentPortId = true"
             />
-            <p v-if="showError('presentPortId')" class="mt-2 text-sm font-medium text-danger" role="alert">
+            <p
+              v-if="showError('presentPortId')"
+              id="cargo-origin-port-error"
+              class="mt-2 text-sm font-medium text-danger"
+              role="alert"
+            >
               {{ showError('presentPortId') }}
             </p>
           </div>
@@ -223,6 +231,9 @@ onMounted(() => {
               :ports="portsStore.ports"
               :placeholder="portsStore.loading ? 'Loading ports…' : 'Select a port'"
               :invalid="Boolean(showError('destinationPortId'))"
+              :aria-describedby="
+                showError('destinationPortId') ? 'cargo-destination-port-error' : undefined
+              "
               @update:model-value="
                 (value) => {
                   form.destinationPortId = value
@@ -231,7 +242,12 @@ onMounted(() => {
               "
               @blur="touched.destinationPortId = true"
             />
-            <p v-if="showError('destinationPortId')" class="mt-2 text-sm font-medium text-danger" role="alert">
+            <p
+              v-if="showError('destinationPortId')"
+              id="cargo-destination-port-error"
+              class="mt-2 text-sm font-medium text-danger"
+              role="alert"
+            >
               {{ showError('destinationPortId') }}
             </p>
           </div>

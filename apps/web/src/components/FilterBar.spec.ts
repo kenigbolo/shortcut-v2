@@ -32,9 +32,13 @@ const owner: Me = {
   brokerProfile: null,
 }
 
-async function render(mode: 'cargo' | 'ship', filters: Record<string, unknown> = {}) {
+async function render(
+  mode: 'cargo' | 'ship',
+  filters: Record<string, unknown> = {},
+  extraProps: Record<string, unknown> = {},
+) {
   const wrapper = mount(FilterBar, {
-    props: { mode, filters, ports },
+    props: { mode, filters, ports, ...extraProps },
     attachTo: document.body,
   })
   await flushPromises()
@@ -86,14 +90,63 @@ describe('filter bar', () => {
     expect(wrapper.emitted('search')?.[0][0]).toMatchObject({ status: 'OPEN' })
   })
 
-  it('lets a signed-in visitor choose another status', async () => {
+  it('keeps a signed-in visitor in open-only browse mode', async () => {
     useAuthStore().user = { ...owner, role: 'BROKER' }
     const wrapper = await render('cargo')
+    const status = wrapper.find('#cargo-filter-status')
 
-    await wrapper.find('#cargo-filter-status').setValue('CLOSED')
+    expect((status.element as HTMLSelectElement).value).toBe('OPEN')
+    expect((status.element as HTMLSelectElement).disabled).toBe(true)
+    expect(status.findAll('option').map((option) => option.text())).toEqual(['Open'])
+
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.emitted('search')?.[0][0]).toMatchObject({ status: 'OPEN' })
+  })
+
+  it('offers all statuses when owner=me is set', async () => {
+    useAuthStore().user = { ...owner }
+    const wrapper = await render('cargo', { owner: 'me' })
+    const status = wrapper.find('#cargo-filter-status')
+
+    expect((status.element as HTMLSelectElement).disabled).toBe(false)
+    expect(status.findAll('option').map((option) => option.text())).toEqual([
+      'Open',
+      'Closed',
+      'Cancelled',
+    ])
+
+    await status.setValue('CLOSED')
+    const emitted = wrapper.emitted('update:filters') ?? []
+    expect(emitted[emitted.length - 1][0]).toMatchObject({ owner: 'me', status: 'CLOSED' })
+  })
+
+  it('supports an explicit ownerMode prop for ship reuse', async () => {
+    const wrapper = await render('ship', {}, { ownerMode: true })
+    const status = wrapper.find('#ship-filter-status')
+
+    expect((status.element as HTMLSelectElement).disabled).toBe(false)
+    await status.setValue('CANCELLED')
+    expect(wrapper.emitted('search')).toBeUndefined()
 
     const emitted = wrapper.emitted('update:filters') ?? []
-    expect(emitted[emitted.length - 1][0]).toMatchObject({ status: 'CLOSED' })
+    expect(emitted[emitted.length - 1][0]).toMatchObject({ owner: 'me', status: 'CANCELLED' })
+  })
+
+  it('sanitises a stale non-open status when the mode changes', async () => {
+    useAuthStore().user = { ...owner }
+    const wrapper = await render('cargo', { owner: 'me', status: 'CLOSED' })
+
+    expect((wrapper.find('#cargo-filter-status').element as HTMLSelectElement).value).toBe('CLOSED')
+
+    await wrapper.setProps({ filters: { status: 'CLOSED' } })
+    await flushPromises()
+
+    const status = wrapper.find('#cargo-filter-status')
+    expect((status.element as HTMLSelectElement).value).toBe('OPEN')
+    expect((status.element as HTMLSelectElement).disabled).toBe(true)
+
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.emitted('search')?.[0][0]).toMatchObject({ status: 'OPEN' })
   })
 
   it('uses space filters and ship types in ship mode', async () => {

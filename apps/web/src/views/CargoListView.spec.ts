@@ -166,6 +166,7 @@ describe('cargo list view', () => {
     await flushPromises()
 
     expect(wrapper.findAll('[aria-hidden="true"].skeleton').length).toBeGreaterThan(0)
+    expect(wrapper.find('[role="status"]').text()).toContain('Loading cargo listings')
 
     settle(response(listing([cargo])))
     await flushPromises()

@@ -166,6 +166,21 @@ describe('cargo edit view', () => {
     expect(cargosApi.update).not.toHaveBeenCalled()
   })
 
+  it('associates port errors with their controls', async () => {
+    const { wrapper } = await render()
+    await wrapper.find('#cargo-origin-port').trigger('click')
+    await flushPromises()
+    const clear = wrapper.findAll('button').find((button) => button.text() === 'Clear selection')
+    expect(clear).toBeDefined()
+    await clear!.trigger('click')
+    await submit(wrapper)
+
+    expect(wrapper.find('#cargo-origin-port').attributes('aria-describedby')).toBe(
+      'cargo-origin-port-error',
+    )
+    expect(wrapper.find('#cargo-origin-port-error').text()).toContain('Origin port is required.')
+  })
+
   it('soft-deletes the listing after confirmation', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { wrapper, router } = await render()
