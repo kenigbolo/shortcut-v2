@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import type { AxiosResponse } from 'axios'
 import { cargosApi, portsApi } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
+import { useCargoStore } from '@/stores/cargo'
 import CargoEditView from '@/views/CargoEditView.vue'
 import type { Cargo, Me, Port } from '@/types/api'
 
@@ -64,7 +65,15 @@ function response<T>(data: T): AxiosResponse<T> {
   return { data } as AxiosResponse<T>
 }
 
-async function render(id = 'user-1'): Promise<{ wrapper: ReturnType<typeof mount>; router: Router }> {
+interface RenderOptions {
+  cached?: Cargo
+  flush?: boolean
+}
+
+async function render(
+  id = 'user-1',
+  options: RenderOptions = {},
+): Promise<{ wrapper: ReturnType<typeof mount>; router: Router; pinia: ReturnType<typeof createPinia> }> {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -79,10 +88,11 @@ async function render(id = 'user-1'): Promise<{ wrapper: ReturnType<typeof mount
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore(pinia).user = user(id)
+  if (options.cached) useCargoStore(pinia).current = options.cached
 
   const wrapper = mount(CargoEditView, { global: { plugins: [router, pinia] } })
-  await flushPromises()
-  return { wrapper, router }
+  if (options.flush !== false) await flushPromises()
+  return { wrapper, router, pinia }
 }
 
 async function submit(wrapper: ReturnType<typeof mount>): Promise<void> {
@@ -113,6 +123,44 @@ describe('cargo edit view', () => {
     expect((wrapper.find('#cargo-arrival-date').element as HTMLInputElement).value).toBe('2020-12-10')
     expect(wrapper.find('#cargo-origin-port').text()).toContain('Lisbon, PT')
     expect(wrapper.find('#cargo-destination-port').text()).toContain('Rotterdam, NL')
+  })
+
+  it('waits for the detail fetch before showing an edit form for a cached listing', async () => {
+    let resolveGet: (value: AxiosResponse<Cargo>) => void = () => {}
+    const fetched = new Promise<AxiosResponse<Cargo>>((resolve) => {
+      resolveGet = resolve
+    })
+    vi.mocked(cargosApi.get).mockReturnValue(fetched)
+
+    const { wrapper } = await render('user-1', {
+      cached: { ...cargo, description: 'Cached description.' },
+      flush: false,
+    })
+    await flushPromises()
+
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('.skeleton').exists()).toBe(true)
+
+    resolveGet(response({ ...cargo, description: 'Fresh from the API.' }))
+    await flushPromises()
+
+    expect(wrapper.find('form').exists()).toBe(true)
+    expect((wrapper.find('#cargo-description').element as HTMLTextAreaElement).value).toBe(
+      'Fresh from the API.',
+    )
+    expect((wrapper.find('#cargo-weight').element as HTMLInputElement).value).toBe('120.500')
+  })
+
+  it('does not overwrite edits when the cached listing changes after load', async () => {
+    const { wrapper, pinia } = await render()
+    await wrapper.find('#cargo-description').setValue('My durable edit')
+
+    useCargoStore(pinia).current = { ...cargo, description: 'A later fetch result.' }
+    await flushPromises()
+
+    expect((wrapper.find('#cargo-description').element as HTMLTextAreaElement).value).toBe(
+      'My durable edit',
+    )
   })
 
   it('hides edit controls from visitors who do not own the listing', async () => {

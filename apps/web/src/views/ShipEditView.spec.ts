@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import type { AxiosResponse } from 'axios'
 import { portsApi, shipsApi } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
+import { useShipStore } from '@/stores/ship'
 import ShipEditView from '@/views/ShipEditView.vue'
 import type { Me, Port, Ship } from '@/types/api'
 
@@ -59,7 +60,15 @@ function response<T>(data: T): AxiosResponse<T> {
   return { data } as AxiosResponse<T>
 }
 
-async function render(id = 'user-1'): Promise<{ wrapper: ReturnType<typeof mount>; router: Router }> {
+interface RenderOptions {
+  cached?: Ship
+  flush?: boolean
+}
+
+async function render(
+  id = 'user-1',
+  options: RenderOptions = {},
+): Promise<{ wrapper: ReturnType<typeof mount>; router: Router; pinia: ReturnType<typeof createPinia> }> {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -74,10 +83,11 @@ async function render(id = 'user-1'): Promise<{ wrapper: ReturnType<typeof mount
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore(pinia).user = user(id)
+  if (options.cached) useShipStore(pinia).current = options.cached
 
   const wrapper = mount(ShipEditView, { global: { plugins: [router, pinia] } })
-  await flushPromises()
-  return { wrapper, router }
+  if (options.flush !== false) await flushPromises()
+  return { wrapper, router, pinia }
 }
 
 async function submit(wrapper: ReturnType<typeof mount>): Promise<void> {
@@ -111,6 +121,40 @@ describe('ship edit view', () => {
     expect((wrapper.find('#ship-price').element as HTMLInputElement).value).toBe('9500.50')
     expect(wrapper.find('#ship-current-port').text()).toContain('Lisbon, PT')
     expect(wrapper.find('#ship-destination-port').text()).toContain('Rotterdam, NL')
+  })
+
+  it('waits for the detail fetch before showing an edit form for a cached listing', async () => {
+    let resolveGet: (value: AxiosResponse<Ship>) => void = () => {}
+    const fetched = new Promise<AxiosResponse<Ship>>((resolve) => {
+      resolveGet = resolve
+    })
+    vi.mocked(shipsApi.get).mockReturnValue(fetched)
+
+    const { wrapper } = await render('user-1', {
+      cached: { ...ship, imo: 'IMO 1111111' },
+      flush: false,
+    })
+    await flushPromises()
+
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('.skeleton').exists()).toBe(true)
+
+    resolveGet(response({ ...ship, imo: 'IMO 7654321' }))
+    await flushPromises()
+
+    expect(wrapper.find('form').exists()).toBe(true)
+    expect((wrapper.find('#ship-imo').element as HTMLInputElement).value).toBe('IMO 7654321')
+    expect((wrapper.find('#ship-gross-tonne').element as HTMLInputElement).value).toBe('25000.000')
+  })
+
+  it('does not overwrite edits when the cached listing changes after load', async () => {
+    const { wrapper, pinia } = await render()
+    await wrapper.find('#ship-imo').setValue('IMO 9999999')
+
+    useShipStore(pinia).current = { ...ship, imo: 'IMO 2222222' }
+    await flushPromises()
+
+    expect((wrapper.find('#ship-imo').element as HTMLInputElement).value).toBe('IMO 9999999')
   })
 
   it('hides edit controls from visitors who do not own the listing', async () => {

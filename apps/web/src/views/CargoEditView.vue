@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
@@ -39,6 +39,7 @@ const isOwner = computed(() => Boolean(auth.user && listing.value?.ownerId === a
 const form = reactive<CargoFormState>(emptyCargoForm())
 const baseline = ref<CargoFormState>(emptyCargoForm())
 const submitted = ref(false)
+const ready = ref(false)
 const touched = reactive<Record<CargoFormField, boolean>>({
   weight: false,
   volume: false,
@@ -68,9 +69,13 @@ function hydrate(cargo: Cargo): void {
   for (const key of Object.keys(touched) as CargoFormField[]) touched[key] = false
 }
 
-watch(listing, (value) => {
-  if (value) hydrate(value)
-})
+async function load(requestedId: string): Promise<void> {
+  ready.value = false
+  const loaded = await cargoStore.fetchOne(requestedId)
+  if (requestedId !== id.value) return
+  if (loaded) hydrate(loaded)
+  ready.value = true
+}
 
 function showError(field: CargoFormField): string {
   if (!touched[field] && !submitted.value) return ''
@@ -102,7 +107,7 @@ async function cancel(): Promise<void> {
 }
 
 onMounted(() => {
-  void cargoStore.fetchOne(id.value)
+  void load(id.value)
   void portsStore.fetchPorts(100)
 })
 </script>
@@ -119,7 +124,7 @@ onMounted(() => {
       Back to cargo
     </RouterLink>
 
-    <div v-if="cargoStore.loading && !listing" class="mt-8 space-y-4">
+    <div v-if="!ready" class="mt-8 space-y-4">
       <BaseCard padding="lg">
         <SkeletonBlock width="35%" height="1rem" />
         <SkeletonBlock class="mt-5" width="70%" height="2rem" />
@@ -130,7 +135,7 @@ onMounted(() => {
     <BaseCard v-else-if="cargoStore.error && !listing" padding="lg" class="mt-8">
       <Toast :message="cargoStore.error" tone="error" />
       <h1 class="mt-5 text-2xl font-bold text-body">We could not load this listing.</h1>
-      <BaseButton class="mt-5" @click="cargoStore.fetchOne(id)">Try again</BaseButton>
+      <BaseButton class="mt-5" @click="load(id)">Try again</BaseButton>
     </BaseCard>
 
     <BaseCard v-else-if="!listing || !isOwner" padding="lg" class="mt-8">
@@ -148,7 +153,7 @@ onMounted(() => {
       </RouterLink>
     </BaseCard>
 
-    <template v-else>
+    <template v-else-if="ready">
       <div class="mt-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p class="text-xs font-semibold uppercase tracking-[0.16em] text-brand-strong dark:text-brand">
