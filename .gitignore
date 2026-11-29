@@ -7,6 +7,7 @@ coverage/
 .DS_Store
 *.log
 .superpowers/
+.worktrees/
 apps/web/playwright-report/
 apps/web/test-results/
 *.tsbuildinfo
