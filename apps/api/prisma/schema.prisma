@@ -29,6 +29,9 @@ model User {
   refreshTokens RefreshToken[]
   cargos        Cargo[]            @relation("CargoOwner")
   ships         Ship[]             @relation("ShipOwner")
+  bids          Bid[]              @relation("Bidder")
+  buyerDeals   Deal[]             @relation("DealBuyer")
+  sellerDeals  Deal[]             @relation("DealSeller")
 }
 
 model RefreshToken {
@@ -116,6 +119,25 @@ enum ShipStatus {
   CANCELLED
 }
 
+enum AuctionStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+enum BidStatus {
+  ACTIVE
+  WITHDRAWN
+  EXPIRED
+}
+
+enum DealStatus {
+  PROPOSED
+  ACCEPTED
+  COMPLETED
+  CANCELLED
+}
+
 model Cargo {
   id                String       @id @default(cuid())
   ownerId           String
@@ -134,6 +156,9 @@ model Cargo {
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
   matchScores       MatchScore[]
+
+  auction         Auction?  @relation("CargoAuction")
+  deals           Deal[]     @relation("DealCargo")
 
   @@index([ownerId])
   @@index([presentPortId])
@@ -162,6 +187,9 @@ model Ship {
   updatedAt         DateTime     @updatedAt
   matchScores       MatchScore[]
 
+  auction         Auction?  @relation("ShipAuction")
+  deals           Deal[]     @relation("DealShip")
+
   @@index([ownerId])
   @@index([presentPortId])
   @@index([destinationPortId])
@@ -187,4 +215,63 @@ model MatchScore {
   @@unique([cargoId, shipId])
   @@index([cargoId])
   @@index([shipId])
+}
+
+model Auction {
+  id          String        @id @default(cuid())
+  cargoId     String?       @unique
+  cargo       Cargo?        @relation("CargoAuction", fields: [cargoId], references: [id], onDelete: Cascade)
+  shipId      String?       @unique
+  ship        Ship?         @relation("ShipAuction", fields: [shipId], references: [id], onDelete: Cascade)
+  endsAt      DateTime
+  status      AuctionStatus @default(OPEN)
+  winnerBidId String?       @unique
+  winnerBid   Bid?          @relation("AuctionWinner", fields: [winnerBidId], references: [id], onDelete: SetNull)
+  bids        Bid[]         @relation("AuctionBids")
+  deal        Deal?         @relation("DealAuction")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, endsAt])
+}
+
+model Bid {
+  id         String    @id @default(cuid())
+  auctionId String
+  auction   Auction   @relation("AuctionBids", fields: [auctionId], references: [id], onDelete: Cascade)
+  bidderId  String
+  bidder    User      @relation("Bidder", fields: [bidderId], references: [id], onDelete: Cascade)
+  price     Decimal   @db.Decimal(12, 2)
+  note      String?   @db.VarChar(1000)
+  status    BidStatus @default(ACTIVE)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  winnerOf  Auction?  @relation("AuctionWinner")
+
+  @@unique([auctionId, bidderId])
+  @@index([bidderId])
+}
+
+model Deal {
+  id         String     @id @default(cuid())
+  auctionId String     @unique
+  auction   Auction    @relation("DealAuction", fields: [auctionId], references: [id], onDelete: Cascade)
+  cargoId    String
+  cargo      Cargo       @relation("DealCargo", fields: [cargoId], references: [id], onDelete: Cascade)
+  shipId     String
+  ship       Ship        @relation("DealShip", fields: [shipId], references: [id], onDelete: Cascade)
+  buyerId    String
+  buyer      User       @relation("DealBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  sellerId   String
+  seller     User       @relation("DealSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  price      Decimal    @db.Decimal(12, 2)
+  status     DealStatus @default(PROPOSED)
+  rejectReason String?  @db.VarChar(1000)
+  acceptBy   DateTime
+  completedAt DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([buyerId])
+  @@index([sellerId])
 }

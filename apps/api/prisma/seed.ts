@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import {
+  AuctionStatus,
   CargoStatus,
   CargoType,
   PrismaClient,
@@ -47,6 +48,7 @@ export async function seedPorts(prisma: Pick<PrismaClient, 'port'>) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BCRYPT_COST = 12;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const DEMO_PASSWORD = 'DemoPass1!';
 const demoListingPorts = [
   'Rotterdam',
@@ -241,6 +243,73 @@ export async function seedListings(prisma: ListingSeedClient) {
   }
 }
 
+/**
+ * Idempotent demo auctions: one OPEN auction per OPEN listing, with a fresh
+ * 7-day floor for listings whose own date has already passed.
+ */
+export async function seedAuctions(prisma: PrismaClient): Promise<void> {
+  const openCargos = await prisma.cargo.findMany({
+    where: { status: CargoStatus.OPEN },
+  });
+  for (const cargo of openCargos) {
+    const endsAt = new Date(
+      Math.max(cargo.arrivalDate.getTime(), Date.now() + SEVEN_DAYS_MS),
+    );
+    const existing = await prisma.auction.findUnique({
+      where: { cargoId: cargo.id },
+    });
+    if (existing) {
+      const bidCount = await prisma.bid.count({ where: { auctionId: existing.id } });
+      // Refresh the deadline only while the auction is open and unwinnable.
+      if (existing.status === AuctionStatus.OPEN && bidCount === 0) {
+        await prisma.auction.update({
+          where: { id: existing.id },
+          data: { endsAt },
+        });
+      }
+    } else {
+      await prisma.auction.create({
+        data: {
+          id: `auction-demo-${cargo.id}`,
+          cargoId: cargo.id,
+          endsAt,
+          status: AuctionStatus.OPEN,
+        },
+      });
+    }
+  }
+
+  const openShips = await prisma.ship.findMany({
+    where: { status: ShipStatus.OPEN },
+  });
+  for (const ship of openShips) {
+    const endsAt = new Date(
+      Math.max(ship.departureDate.getTime(), Date.now() + SEVEN_DAYS_MS),
+    );
+    const existing = await prisma.auction.findUnique({
+      where: { shipId: ship.id },
+    });
+    if (existing) {
+      const bidCount = await prisma.bid.count({ where: { auctionId: existing.id } });
+      if (existing.status === AuctionStatus.OPEN && bidCount === 0) {
+        await prisma.auction.update({
+          where: { id: existing.id },
+          data: { endsAt },
+        });
+      }
+    } else {
+      await prisma.auction.create({
+        data: {
+          id: `auction-demo-${ship.id}`,
+          shipId: ship.id,
+          endsAt,
+          status: AuctionStatus.OPEN,
+        },
+      });
+    }
+  }
+}
+
 const isEntrypoint =
   process.argv[1] !== undefined &&
   import.meta.url === pathToFileURL(process.argv[1]).href;
@@ -249,6 +318,7 @@ if (isEntrypoint) {
   const prisma = new PrismaClient();
   seedPorts(prisma)
     .then(() => seedListings(prisma))
+    .then(() => seedAuctions(prisma))
     .catch((e) => {
       console.error(e);
       process.exit(1);
