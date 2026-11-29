@@ -38,6 +38,56 @@ export const routes = [
     component: () => import('@/views/PortsView.vue'),
   },
   {
+    path: '/cargos',
+    name: 'cargo-list',
+    component: () => import('@/views/CargoListView.vue'),
+  },
+  {
+    path: '/cargos/new',
+    name: 'cargo-create',
+    component: () => import('@/views/CargoCreateView.vue'),
+    meta: { requiresAuth: true, roles: ['CARGO_OWNER'] },
+  },
+  {
+    path: '/cargos/:id/edit',
+    name: 'cargo-edit',
+    component: () => import('@/views/CargoEditView.vue'),
+    meta: { requiresAuth: true, roles: ['CARGO_OWNER'] },
+  },
+  {
+    path: '/cargos/:id',
+    name: 'cargo-detail',
+    component: () => import('@/views/CargoDetailView.vue'),
+  },
+  {
+    path: '/ships',
+    name: 'ship-list',
+    component: () => import('@/views/ShipListView.vue'),
+  },
+  {
+    path: '/ships/new',
+    name: 'ship-create',
+    component: () => import('@/views/ShipCreateView.vue'),
+    meta: { requiresAuth: true, roles: ['SHIP_OWNER'] },
+  },
+  {
+    path: '/ships/:id/edit',
+    name: 'ship-edit',
+    component: () => import('@/views/ShipEditView.vue'),
+    meta: { requiresAuth: true, roles: ['SHIP_OWNER'] },
+  },
+  {
+    path: '/ships/:id',
+    name: 'ship-detail',
+    component: () => import('@/views/ShipDetailView.vue'),
+  },
+  {
+    path: '/my-listings',
+    name: 'my-listings',
+    component: () => import('@/views/MyListingsView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/NotFoundView.vue'),
@@ -60,7 +110,7 @@ export function createAppRouter(
 
   router.beforeEach(async (to) => {
     const auth = useAuthStore(store)
-    const needsSession = Boolean(to.meta.requiresAuth || to.meta.guestOnly)
+    const needsSession = Boolean(to.meta.requiresAuth || to.meta.guestOnly || to.meta.roles)
 
     // On a hard refresh the in-memory user is gone but the httpOnly cookies may
     // still be valid. Probe once on app start — on every route, so public
@@ -82,6 +132,13 @@ export function createAppRouter(
     }
 
     if (to.meta.guestOnly && auth.isAuthenticated) {
+      return { name: 'profile' }
+    }
+
+    const roles = to.meta.roles
+    if (Array.isArray(roles) && auth.user && !roles.includes(auth.user.role)) {
+      if (auth.user.role === 'SHIP_OWNER') return { name: 'ship-list' }
+      if (auth.user.role === 'CARGO_OWNER') return { name: 'cargo-list' }
       return { name: 'profile' }
     }
 

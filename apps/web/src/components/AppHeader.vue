@@ -22,6 +22,8 @@ const initials = computed(() => {
 })
 
 const roleLabel = computed(() => (auth.user ? ROLE_LABELS[auth.user.role] : ''))
+const canPostCargo = computed(() => auth.user?.role === 'CARGO_OWNER')
+const canPostShip = computed(() => auth.user?.role === 'SHIP_OWNER')
 
 /**
  * True while the session probe has not answered yet. The header stays neutral
@@ -125,6 +127,44 @@ async function handleLogout(): Promise<void> {
           active-class="text-body"
         >
           Ports
+        </RouterLink>
+        <RouterLink
+          to="/cargos"
+          class="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-body"
+          active-class="text-body"
+        >
+          Cargos
+        </RouterLink>
+        <RouterLink
+          to="/ships"
+          class="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-body"
+          active-class="text-body"
+        >
+          Ships
+        </RouterLink>
+        <RouterLink
+          v-if="canPostCargo"
+          to="/cargos/new"
+          class="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-body"
+          active-class="text-body"
+        >
+          Post cargo
+        </RouterLink>
+        <RouterLink
+          v-if="canPostShip"
+          to="/ships/new"
+          class="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-body"
+          active-class="text-body"
+        >
+          Post capacity
+        </RouterLink>
+        <RouterLink
+          v-if="auth.isAuthenticated"
+          to="/my-listings"
+          class="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-body"
+          active-class="text-body"
+        >
+          My listings
         </RouterLink>
         <RouterLink
           v-if="auth.isAuthenticated"
@@ -354,6 +394,39 @@ async function handleLogout(): Promise<void> {
             class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
           >
             Ports
+          </RouterLink>
+          <RouterLink
+            to="/cargos"
+            class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
+          >
+            Cargos
+          </RouterLink>
+          <RouterLink
+            to="/ships"
+            class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
+          >
+            Ships
+          </RouterLink>
+          <RouterLink
+            v-if="canPostCargo"
+            to="/cargos/new"
+            class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
+          >
+            Post cargo
+          </RouterLink>
+          <RouterLink
+            v-if="canPostShip"
+            to="/ships/new"
+            class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
+          >
+            Post capacity
+          </RouterLink>
+          <RouterLink
+            v-if="auth.isAuthenticated"
+            to="/my-listings"
+            class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
+          >
+            My listings
           </RouterLink>
           <RouterLink
             v-if="auth.isAuthenticated"

@@ -39,6 +39,12 @@ async function renderHeader(pinia: Pinia) {
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'home', component: { template: '<div />' } },
+      { path: '/ports', name: 'ports', component: { template: '<div />' } },
+      { path: '/cargos', name: 'cargo-list', component: { template: '<div />' } },
+      { path: '/cargos/new', name: 'cargo-create', component: { template: '<div />' } },
+      { path: '/ships', name: 'ship-list', component: { template: '<div />' } },
+      { path: '/ships/new', name: 'ship-create', component: { template: '<div />' } },
+      { path: '/my-listings', name: 'my-listings', component: { template: '<div />' } },
       { path: '/profile', name: 'profile', component: { template: '<div />' } },
     ],
   })
@@ -119,5 +125,49 @@ describe('app header', () => {
     await wrapper.find('button[aria-expanded="false"]').trigger('click')
 
     expect(wrapper.find('[role="group"][aria-label="Account menu"]').exists()).toBe(true)
+  })
+
+  it('always shows Cargos and Ships links', async () => {
+    const auth = useAuthStore(pinia)
+    auth.sessionChecked = true
+    const wrapper = await renderHeader(pinia)
+
+    expect(wrapper.find('a[href="/cargos"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/ships"]').exists()).toBe(true)
+  })
+
+  it('shows role-specific post links and my listings for authenticated users', async () => {
+    const auth = useAuthStore(pinia)
+    auth.user = me // SHIP_OWNER
+    auth.sessionChecked = true
+    const wrapper = await renderHeader(pinia)
+
+    expect(wrapper.find('a[href="/ships/new"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/cargos/new"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="/my-listings"]').exists()).toBe(true)
+  })
+
+  it('shows post cargo for cargo owners and hides post capacity', async () => {
+    const auth = useAuthStore(pinia)
+    auth.user = { ...me, role: 'CARGO_OWNER' }
+    auth.sessionChecked = true
+    const wrapper = await renderHeader(pinia)
+
+    expect(wrapper.find('a[href="/cargos/new"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/ships/new"]').exists()).toBe(false)
+  })
+
+  it('includes marketplace links in the mobile drawer', async () => {
+    const auth = useAuthStore(pinia)
+    auth.user = me
+    auth.sessionChecked = true
+    const wrapper = await renderHeader(pinia)
+    await wrapper.find('button[aria-label="Toggle menu"]').trigger('click')
+
+    const drawer = wrapper.find('#mobile-nav')
+    expect(drawer.find('a[href="/cargos"]').exists()).toBe(true)
+    expect(drawer.find('a[href="/ships"]').exists()).toBe(true)
+    expect(drawer.find('a[href="/ships/new"]').exists()).toBe(true)
+    expect(drawer.find('a[href="/my-listings"]').exists()).toBe(true)
   })
 })

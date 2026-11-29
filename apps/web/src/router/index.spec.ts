@@ -50,6 +50,8 @@ const me: Me = {
   brokerProfile: null,
 }
 
+const cargoOwner: Me = { ...me, role: 'CARGO_OWNER', username: 'cargo-owner' }
+
 describe('router guards', () => {
   let pinia: Pinia
 
@@ -155,5 +157,75 @@ describe('router guards', () => {
     await flushPromises()
 
     expect(usersApi.me).toHaveBeenCalledTimes(1)
+  })
+
+  it('registers marketplace and my-listings routes with expected auth metadata', () => {
+    const router = createAppRouter(pinia, createMemoryHistory())
+    const byName = (name: string) => router.getRoutes().find((r) => r.name === name)
+
+    expect(byName('cargo-list')?.path).toBe('/cargos')
+    expect(byName('cargo-create')?.path).toBe('/cargos/new')
+    expect(byName('cargo-detail')?.path).toBe('/cargos/:id')
+    expect(byName('cargo-edit')?.path).toBe('/cargos/:id/edit')
+    expect(byName('ship-list')?.path).toBe('/ships')
+    expect(byName('ship-create')?.path).toBe('/ships/new')
+    expect(byName('ship-detail')?.path).toBe('/ships/:id')
+    expect(byName('ship-edit')?.path).toBe('/ships/:id/edit')
+    expect(byName('my-listings')?.path).toBe('/my-listings')
+
+    expect(byName('cargo-create')?.meta).toMatchObject({
+      requiresAuth: true,
+      roles: ['CARGO_OWNER'],
+    })
+    expect(byName('cargo-edit')?.meta).toMatchObject({
+      requiresAuth: true,
+      roles: ['CARGO_OWNER'],
+    })
+    expect(byName('ship-create')?.meta).toMatchObject({
+      requiresAuth: true,
+      roles: ['SHIP_OWNER'],
+    })
+    expect(byName('ship-edit')?.meta).toMatchObject({
+      requiresAuth: true,
+      roles: ['SHIP_OWNER'],
+    })
+    expect(byName('my-listings')?.meta).toMatchObject({ requiresAuth: true })
+  })
+
+  it('redirects anonymous users from role-gated routes to login', async () => {
+    vi.mocked(usersApi.me).mockRejectedValue(unauthorized())
+    const router = createAppRouter(pinia, createMemoryHistory())
+
+    await router.push('/cargos/new')
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe('/cargos/new')
+  })
+
+  it('redirects ship owners away from cargo-owner routes', async () => {
+    vi.mocked(usersApi.me).mockResolvedValue(response(me))
+    const router = createAppRouter(pinia, createMemoryHistory())
+
+    await router.push('/cargos/new')
+
+    expect(router.currentRoute.value.name).toBe('ship-list')
+  })
+
+  it('redirects cargo owners away from ship-owner routes', async () => {
+    vi.mocked(usersApi.me).mockResolvedValue(response(cargoOwner))
+    const router = createAppRouter(pinia, createMemoryHistory())
+
+    await router.push('/ships/new')
+
+    expect(router.currentRoute.value.name).toBe('cargo-list')
+  })
+
+  it('allows authenticated users onto my listings', async () => {
+    vi.mocked(usersApi.me).mockResolvedValue(response(me))
+    const router = createAppRouter(pinia, createMemoryHistory())
+
+    await router.push('/my-listings')
+
+    expect(router.currentRoute.value.name).toBe('my-listings')
   })
 })

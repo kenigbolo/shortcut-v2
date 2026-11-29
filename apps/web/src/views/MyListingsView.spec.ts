@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import type { AxiosResponse } from 'axios'
+import { cargosApi, shipsApi } from '@/api/client'
+import MyListingsView from '@/views/MyListingsView.vue'
+import type { Cargo, ListingResponse, Ship } from '@/types/api'
+
+vi.mock('@/api/client', () => ({
+  authApi: { register: vi.fn(), login: vi.fn(), logout: vi.fn() },
+  usersApi: { me: vi.fn(), updateProfile: vi.fn(), publicProfile: vi.fn() },
+  portsApi: { list: vi.fn() },
+  cargosApi: {
+    list: vi.fn(),
+    get: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    cancel: vi.fn(),
+  },
+  shipsApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
+  setUnauthorizedHandler: vi.fn(),
+}))
+
+const cargo: Cargo = {
+  id: 'cargo-1',
+  ownerId: 'user-1',
+  weight: '120.500',
+  volume: null,
+  density: null,
+  type: 'BULK',
+  presentPort: { id: 'port-1', name: 'Lisbon', country: 'PT' },
+  destinationPort: { id: 'port-2', name: 'Rotterdam', country: 'NL' },
+  arrivalDate: '2026-12-10T00:00:00.000Z',
+  status: 'OPEN',
+  description: null,
+  createdAt: '2026-11-20T10:00:00.000Z',
+  updatedAt: '2026-11-20T10:00:00.000Z',
+}
+
+const ship: Ship = {
+  id: 'ship-1',
+  ownerId: 'user-1',
+  grossTonne: '30000',
+  deadWeight: '45000',
+  imo: null,
+  type: 'BULK_CARRIER',
+  presentPort: { id: 'port-1', name: 'Lisbon', country: 'PT' },
+  destinationPort: { id: 'port-2', name: 'Rotterdam', country: 'NL' },
+  departureDate: '2026-12-05T00:00:00.000Z',
+  availableSpace: '12000',
+  price: null,
+  status: 'CLOSED',
+  createdAt: '2026-11-20T10:00:00.000Z',
+  updatedAt: '2026-11-20T10:00:00.000Z',
+}
+
+function response<T>(data: T): AxiosResponse<T> {
+  return { data } as AxiosResponse<T>
+}
+
+function cargoListing(data: Cargo[]): ListingResponse<Cargo> {
+  return { data, total: data.length, page: 1, limit: 20 }
+}
+
+function shipListing(data: Ship[]): ListingResponse<Ship> {
+  return { data, total: data.length, page: 1, limit: 20 }
+}
+
+async function render() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/my-listings', name: 'my-listings', component: MyListingsView },
+      { path: '/cargos/new', name: 'cargo-create', component: { template: '<div />' } },
+      { path: '/cargos/:id', name: 'cargo-detail', component: { template: '<div />' } },
+      { path: '/cargos/:id/edit', name: 'cargo-edit', component: { template: '<div />' } },
+      { path: '/ships/new', name: 'ship-create', component: { template: '<div />' } },
+      { path: '/ships/:id', name: 'ship-detail', component: { template: '<div />' } },
+      { path: '/ships/:id/edit', name: 'ship-edit', component: { template: '<div />' } },
+    ],
+  })
+  await router.push('/my-listings')
+  await router.isReady()
+
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const wrapper = mount(MyListingsView, { global: { plugins: [router, pinia] } })
+  await flushPromises()
+  return { wrapper, router }
+}
+
+describe('MyListingsView', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    vi.mocked(cargosApi.list).mockResolvedValue(response(cargoListing([cargo])))
+    vi.mocked(shipsApi.list).mockResolvedValue(response(shipListing([ship])))
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('loads my cargo with owner=me and shows status, edit and cancel', async () => {
+    const { wrapper } = await render()
+
+    expect(cargosApi.list).toHaveBeenCalledWith({ owner: 'me' })
+    expect(wrapper.text()).toContain('Lisbon')
+    expect(wrapper.text()).toContain('Rotterdam')
+    expect(wrapper.text()).toContain('OPEN')
+    expect(wrapper.find('a[href="/cargos/cargo-1/edit"]').exists()).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text() === 'Cancel')).toBe(true)
+  })
+
+  it('switches to ship tab and fetches my ships', async () => {
+    const { wrapper } = await render()
+
+    await wrapper.find('#my-listings-ship-tab').trigger('click')
+    await flushPromises()
+
+    expect(shipsApi.list).toHaveBeenCalledWith({ owner: 'me' })
+    expect(wrapper.text()).toContain('12000 t available')
+    expect(wrapper.text()).toContain('CLOSED')
+  })
+
+  it('shows cargo empty state with post CTA', async () => {
+    vi.mocked(cargosApi.list).mockResolvedValue(response(cargoListing([])))
+    const { wrapper } = await render()
+
+    expect(wrapper.text()).toContain("You haven't posted any cargo yet")
+    expect(wrapper.find('a[href="/cargos/new"]').exists()).toBe(true)
+  })
+
+  it('shows ship empty state with post CTA', async () => {
+    vi.mocked(shipsApi.list).mockResolvedValue(response(shipListing([])))
+    const { wrapper } = await render()
+    await wrapper.find('#my-listings-ship-tab').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain("You haven't posted any ship capacity yet")
+    expect(wrapper.find('a[href="/ships/new"]').exists()).toBe(true)
+  })
+
+  it('cancels cargo after confirmation and refreshes list', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.mocked(cargosApi.cancel).mockResolvedValue(response({ ...cargo, status: 'CANCELLED' }))
+    const { wrapper } = await render()
+
+    const cancel = wrapper.findAll('button').find((b) => b.text() === 'Cancel')
+    await cancel!.trigger('click')
+    await flushPromises()
+
+    expect(cargosApi.cancel).toHaveBeenCalledWith('cargo-1')
+    expect(cargosApi.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows visible feedback when cancel fails', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.mocked(cargosApi.cancel).mockRejectedValue(new Error('Cancel blocked'))
+    const { wrapper } = await render()
+
+    const cancel = wrapper.findAll('button').find((b) => b.text() === 'Cancel')
+    await cancel!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[role="alert"]').map((n) => n.text()).join(' ')).toContain(
+      'Cancel blocked',
+    )
+  })
+})
