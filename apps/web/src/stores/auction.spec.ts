@@ -123,4 +123,114 @@ describe('useAuctionStore', () => {
     mockEventSource.emitMessage({ type: 'bid.count', auctionId: 'other', bidCount: 99 })
     expect(auction.current?.bidCount).toBe(2)
   })
+
+  it('ignores malformed bid.count frames without changing state or throwing', async () => {
+    const auction = useAuctionStore()
+    await auction.fetch('a1')
+    auction.subscribe('a1')
+
+    expect(() => {
+      mockEventSource.emitMessage({ type: 'bid.count', auctionId: 'a1' })
+      mockEventSource.emitMessage({ type: 'bid.count', auctionId: 'a1', bidCount: '9' })
+      mockEventSource.emitMessage({ type: 'bid.count', auctionId: 'a1', bidCount: null })
+      mockEventSource.emitMessage('{ not json')
+      mockEventSource.emitMessage(null)
+      mockEventSource.emitMessage({ type: 'bid.count', bidCount: 99 })
+    }).not.toThrow()
+
+    expect(auction.current?.bidCount).toBe(2)
+  })
+
+  it('ignores malformed auction.closed frames without changing state', async () => {
+    const auction = useAuctionStore()
+    await auction.fetch('a1')
+    auction.subscribe('a1')
+
+    expect(() => {
+      mockEventSource.emitMessage({
+        type: 'auction.closed',
+        auctionId: 'a1',
+        status: 'CLOSED',
+        winner: { bidderId: 'u9', username: 'shipline' },
+      })
+      mockEventSource.emitMessage({
+        type: 'auction.closed',
+        auctionId: 'a1',
+        status: 'CLOSED',
+        winner: { bidderId: 'u9', price: '12400.00' },
+      })
+      mockEventSource.emitMessage({
+        type: 'auction.closed',
+        auctionId: 'a1',
+        status: 'CLOSED',
+        winner: { username: 'shipline', price: '12400.00' },
+      })
+      mockEventSource.emitMessage({ type: 'auction.closed', auctionId: 'a1', status: 'CLOSED' })
+      mockEventSource.emitMessage({ type: 'auction.closed', auctionId: 'a1', status: 'NOPE', winner: null })
+    }).not.toThrow()
+
+    expect(auction.current?.status).toBe('OPEN')
+    expect(auction.current?.winner).toBeNull()
+  })
+
+  it('applies well-typed frames, including winner null and other auction ids are ignored', async () => {
+    const auction = useAuctionStore()
+    await auction.fetch('a1')
+    auction.subscribe('a1')
+
+    mockEventSource.emitMessage({ type: 'bid.count', auctionId: 'other', bidCount: 99 })
+    expect(auction.current?.bidCount).toBe(2)
+
+    mockEventSource.emitMessage({ type: 'auction.closed', auctionId: 'other', status: 'CLOSED', winner: null })
+    expect(auction.current?.status).toBe('OPEN')
+
+    mockEventSource.emitMessage({ type: 'deal.updated', auctionId: 'other', dealId: 'd1', status: 'ACCEPTED' })
+    expect(auction.current?.status).toBe('OPEN')
+
+    mockEventSource.emitMessage({ type: 'bid.count', auctionId: 'a1', bidCount: 5 })
+    mockEventSource.emitMessage({ type: 'auction.closed', auctionId: 'a1', status: 'CANCELLED', winner: null })
+    expect(auction.current?.bidCount).toBe(5)
+    expect(auction.current?.status).toBe('CANCELLED')
+    expect(auction.current?.winner).toBeNull()
+  })
+
+  it('does not refetch or repopulate state when a late error fires after unsubscribe', async () => {
+    const auction = useAuctionStore()
+    await auction.fetch('a1')
+    auction.subscribe('a1')
+    const lateError = mockEventSource.onerror
+    expect(lateError).not.toBeNull()
+
+    auction.unsubscribe()
+    expect(mockEventSource.close).toHaveBeenCalled()
+    expect(mockEventSource.onmessage).toBeNull()
+    expect(mockEventSource.onerror).toBeNull()
+
+    auction.clearCurrent()
+    mockApiGet.mockClear()
+    lateError?.(new Event('error'))
+    await Promise.resolve()
+
+    expect(mockApiGet).not.toHaveBeenCalled()
+    expect(auction.current).toBeNull()
+  })
+
+  it('does not refetch when an error fires on a source replaced by a new subscribe', async () => {
+    const auction = useAuctionStore()
+    await auction.fetch('a1')
+    auction.subscribe('a1')
+    const staleError = mockEventSource.onerror
+    const staleSource = mockEventSource
+
+    auction.subscribe('a1')
+    expect(staleSource).not.toBe(mockEventSource)
+    auction.clearCurrent()
+    mockApiGet.mockClear()
+
+    staleError?.(new Event('error'))
+    await Promise.resolve()
+
+    expect(mockApiGet).not.toHaveBeenCalled()
+    expect(auction.current).toBeNull()
+  })
 })

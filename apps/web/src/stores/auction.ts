@@ -39,13 +39,68 @@ interface AuctionState {
 // EventSource is not part of Pinia state; it is not serializable.
 let eventSource: EventSource | null = null
 
-function parseEvent(data: unknown): AuctionEvent | null {
+const AUCTION_STATUSES: readonly AuctionStatus[] = ['OPEN', 'CLOSED', 'CANCELLED']
+const DEAL_STATUSES: readonly DealStatus[] = ['PROPOSED', 'ACCEPTED', 'COMPLETED', 'CANCELLED']
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isAuctionStatus(value: unknown): value is AuctionStatus {
+  return typeof value === 'string' && AUCTION_STATUSES.includes(value as AuctionStatus)
+}
+
+function isDealStatus(value: unknown): value is DealStatus {
+  return typeof value === 'string' && DEAL_STATUSES.includes(value as DealStatus)
+}
+
+function isAuctionWinner(value: unknown): value is AuctionWinner {
+  return (
+    isRecord(value) &&
+    typeof value.bidderId === 'string' &&
+    typeof value.username === 'string' &&
+    typeof value.price === 'string'
+  )
+}
+
+/**
+ * Validate an SSE frame against the documented shape for its type. Frames for
+ * another auction or with missing/ill-typed fields are ignored, never applied.
+ */
+function parseEvent(data: unknown, auctionId: string): AuctionEvent | null {
   try {
     const parsed: unknown = typeof data === 'string' ? JSON.parse(data) : data
-    if (parsed && typeof parsed === 'object' && 'type' in parsed) {
-      return parsed as AuctionEvent
+    if (!isRecord(parsed) || parsed.auctionId !== auctionId) return null
+
+    switch (parsed.type) {
+      case 'bid.count':
+        return typeof parsed.bidCount === 'number' && Number.isFinite(parsed.bidCount)
+          ? { type: 'bid.count', auctionId, bidCount: parsed.bidCount }
+          : null
+      case 'auction.closed': {
+        if (!isAuctionStatus(parsed.status)) return null
+        const winner = parsed.winner
+        if (winner !== null && !isAuctionWinner(winner)) return null
+        return {
+          type: 'auction.closed',
+          auctionId,
+          status: parsed.status,
+          winner,
+        }
+      }
+      case 'deal.updated':
+        if (typeof parsed.dealId !== 'string' || !isDealStatus(parsed.status)) return null
+        if (parsed.acceptBy !== undefined && typeof parsed.acceptBy !== 'string') return null
+        return {
+          type: 'deal.updated',
+          auctionId,
+          dealId: parsed.dealId,
+          status: parsed.status,
+          ...(parsed.acceptBy === undefined ? {} : { acceptBy: parsed.acceptBy }),
+        }
+      default:
+        return null
     }
-    return null
   } catch {
     return null
   }
@@ -102,10 +157,12 @@ export const useAuctionStore = defineStore('auction', {
       this.unsubscribe()
       const source = new EventSource(auctionsApi.eventsUrl(id), { withCredentials: true })
       source.onmessage = (event: MessageEvent) => {
-        const parsed = parseEvent(event.data)
+        const parsed = parseEvent(event.data, id)
         if (parsed) this.current = applyEvent(this.current, parsed)
       }
       source.onerror = () => {
+        // A stale source may fire after unsubscribe or replacement: never refetch for it.
+        if (eventSource !== source) return
         // EventSource reconnects itself; resync over REST.
         void this.fetch(id)
       }
@@ -113,8 +170,13 @@ export const useAuctionStore = defineStore('auction', {
     },
 
     unsubscribe(): void {
-      eventSource?.close()
+      const source = eventSource
+      if (!source) return
+      // Clear handlers before closing so late events cannot mutate state or refetch.
       eventSource = null
+      source.onmessage = null
+      source.onerror = null
+      source.close()
     },
 
     clearCurrent(): void {
