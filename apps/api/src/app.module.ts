@@ -7,6 +7,7 @@ import { UsersModule } from './users/users.module.js';
 import { PortsModule } from './ports/ports.module.js';
 import { CargosModule } from './cargos/cargos.module.js';
 import { ShipsModule } from './ships/ships.module.js';
+import { AuctionsModule } from './auctions/auctions.module.js';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { ShipsModule } from './ships/ships.module.js';
     PortsModule,
     CargosModule,
     ShipsModule,
+    AuctionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
