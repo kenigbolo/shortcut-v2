@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role, ShipStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AuctionsService } from '../auctions/auctions.service.js';
 import { CreateShipDto } from './dto/create-ship.dto.js';
 import { UpdateShipDto } from './dto/update-ship.dto.js';
 import { ListShipsDto } from './dto/list-ships.dto.js';
@@ -34,7 +35,10 @@ type ShipDetail = Prisma.ShipGetPayload<{
 
 @Injectable()
 export class ShipsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auctions: AuctionsService,
+  ) {}
 
   async create(userId: string, dto: CreateShipDto) {
     await this.assertPortsExist(
@@ -44,23 +48,37 @@ export class ShipsService {
     );
     this.assertSpaceWithinDeadweight(dto.availableSpace, dto.deadWeight);
 
-    const ship = await this.prisma.ship.create({
-      data: {
-        ownerId: userId,
-        grossTonne: dto.grossTonne,
-        deadWeight: dto.deadWeight,
-        imo: dto.imo ?? null,
-        type: dto.type,
-        presentPortId: dto.presentPortId,
-        destinationPortId: dto.destinationPortId ?? null,
-        departureDate: dto.departureDate,
-        availableSpace: dto.availableSpace,
-        price: dto.price ?? null,
-      },
-      include: shipDetailInclude,
+    const ship = await this.prisma.$transaction(async (tx) => {
+      const ship = await tx.ship.create({
+        data: {
+          ownerId: userId,
+          grossTonne: dto.grossTonne,
+          deadWeight: dto.deadWeight,
+          imo: dto.imo ?? null,
+          type: dto.type,
+          presentPortId: dto.presentPortId,
+          destinationPortId: dto.destinationPortId ?? null,
+          departureDate: dto.departureDate,
+          availableSpace: dto.availableSpace,
+          price: dto.price ?? null,
+        },
+        include: shipDetailInclude,
+      });
+
+      // Auction ends when the ship departs.
+      await tx.auction.create({
+        data: { shipId: ship.id, endsAt: dto.departureDate },
+      });
+
+      return ship;
     });
 
-    return this.toResponse(ship, true);
+    const auction = await this.auctions.summaryForListing(
+      'ship',
+      ship.id,
+      userId,
+    );
+    return { ...this.toResponse(ship, true), auction };
   }
 
   async findAll(query: ListShipsDto, userId?: string) {
@@ -148,7 +166,8 @@ export class ShipsService {
       throw new NotFoundException('Ship not found');
     }
 
-    return this.toResponse(ship, true);
+    const auction = await this.auctions.summaryForListing('ship', id, userId);
+    return { ...this.toResponse(ship, true), auction };
   }
 
   async update(id: string, userId: string, dto: UpdateShipDto) {
@@ -212,10 +231,22 @@ export class ShipsService {
     if (dto.price !== undefined) data.price = dto.price;
     if (dto.status !== undefined) data.status = dto.status;
 
-    const updated = await this.prisma.ship.update({
-      where: { id },
-      data,
-      include: shipDetailInclude,
+    // A listing leaving OPEN cancels its auction work, in one transaction.
+    const leavingOpen =
+      dto.status !== undefined &&
+      dto.status !== ShipStatus.OPEN &&
+      ship.status === ShipStatus.OPEN;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.ship.update({
+        where: { id },
+        data,
+        include: shipDetailInclude,
+      });
+      if (leavingOpen) {
+        await this.auctions.cancelForListing(tx, 'ship', id);
+      }
+      return updated;
     });
 
     return this.toResponse(updated, true);
@@ -228,10 +259,14 @@ export class ShipsService {
       throw new ForbiddenException('You do not own this ship');
     }
 
-    const updated = await this.prisma.ship.update({
-      where: { id },
-      data: { status: ShipStatus.CANCELLED },
-      include: shipDetailInclude,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.ship.update({
+        where: { id },
+        data: { status: ShipStatus.CANCELLED },
+        include: shipDetailInclude,
+      });
+      await this.auctions.cancelForListing(tx, 'ship', id);
+      return updated;
     });
 
     return this.toResponse(updated, true);

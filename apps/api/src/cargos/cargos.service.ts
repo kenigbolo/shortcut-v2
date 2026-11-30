@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { CargoStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AuctionsService } from '../auctions/auctions.service.js';
 import { CreateCargoDto } from './dto/create-cargo.dto.js';
 import { UpdateCargoDto } from './dto/update-cargo.dto.js';
 import { ListCargosDto } from './dto/list-cargos.dto.js';
@@ -34,27 +35,44 @@ type CargoDetail = Prisma.CargoGetPayload<{
 
 @Injectable()
 export class CargosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auctions: AuctionsService,
+  ) {}
 
   async create(userId: string, dto: CreateCargoDto) {
     await this.assertPortsExist(dto.presentPortId, dto.destinationPortId);
 
-    const cargo = await this.prisma.cargo.create({
-      data: {
-        ownerId: userId,
-        weight: dto.weight,
-        volume: dto.volume ?? null,
-        density: dto.density ?? null,
-        type: dto.type,
-        presentPortId: dto.presentPortId,
-        destinationPortId: dto.destinationPortId,
-        arrivalDate: dto.arrivalDate,
-        description: dto.description ?? null,
-      },
-      include: cargoDetailInclude,
+    const cargo = await this.prisma.$transaction(async (tx) => {
+      const cargo = await tx.cargo.create({
+        data: {
+          ownerId: userId,
+          weight: dto.weight,
+          volume: dto.volume ?? null,
+          density: dto.density ?? null,
+          type: dto.type,
+          presentPortId: dto.presentPortId,
+          destinationPortId: dto.destinationPortId,
+          arrivalDate: dto.arrivalDate,
+          description: dto.description ?? null,
+        },
+        include: cargoDetailInclude,
+      });
+
+      // Auction ends when the cargo arrives.
+      await tx.auction.create({
+        data: { cargoId: cargo.id, endsAt: dto.arrivalDate },
+      });
+
+      return cargo;
     });
 
-    return this.toResponse(cargo, true);
+    const auction = await this.auctions.summaryForListing(
+      'cargo',
+      cargo.id,
+      userId,
+    );
+    return { ...this.toResponse(cargo, true), auction };
   }
 
   async findAll(query: ListCargosDto, userId?: string) {
@@ -142,7 +160,12 @@ export class CargosService {
       throw new NotFoundException('Cargo not found');
     }
 
-    return this.toResponse(cargo, true);
+    const auction = await this.auctions.summaryForListing(
+      'cargo',
+      id,
+      userId,
+    );
+    return { ...this.toResponse(cargo, true), auction };
   }
 
   async update(id: string, userId: string, dto: UpdateCargoDto) {
@@ -196,10 +219,22 @@ export class CargosService {
     if (dto.description !== undefined) data.description = dto.description;
     if (dto.status !== undefined) data.status = dto.status;
 
-    const updated = await this.prisma.cargo.update({
-      where: { id },
-      data,
-      include: cargoDetailInclude,
+    // A listing leaving OPEN cancels its auction work, in one transaction.
+    const leavingOpen =
+      dto.status !== undefined &&
+      dto.status !== CargoStatus.OPEN &&
+      cargo.status === CargoStatus.OPEN;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.cargo.update({
+        where: { id },
+        data,
+        include: cargoDetailInclude,
+      });
+      if (leavingOpen) {
+        await this.auctions.cancelForListing(tx, 'cargo', id);
+      }
+      return updated;
     });
 
     return this.toResponse(updated, true);
@@ -212,10 +247,14 @@ export class CargosService {
       throw new ForbiddenException('You do not own this cargo');
     }
 
-    const updated = await this.prisma.cargo.update({
-      where: { id },
-      data: { status: CargoStatus.CANCELLED },
-      include: cargoDetailInclude,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.cargo.update({
+        where: { id },
+        data: { status: CargoStatus.CANCELLED },
+        include: cargoDetailInclude,
+      });
+      await this.auctions.cancelForListing(tx, 'cargo', id);
+      return updated;
     });
 
     return this.toResponse(updated, true);
