@@ -150,7 +150,7 @@ function toBidView(bid: BidWithBidder): BidView {
   return {
     id: bid.id,
     bidderId: bid.bidderId,
-    price: bid.price.toString(),
+    price: bid.price.toFixed(2),
     note: bid.note,
     status: bid.status,
     createdAt: bid.createdAt.toISOString(),
