@@ -83,8 +83,10 @@ export class AuctionsService {
     listingId: string,
     viewerId?: string,
   ): Promise<AuctionSummary | null> {
-    const auction = await this.prisma.auction.findUnique({
-      where: kind === 'cargo' ? { cargoId: listingId } : { shipId: listingId },
+    const auction = await this.prisma.auction.findFirst({
+      where:
+        kind === 'cargo' ? { cargoId: listingId } : { shipId: listingId },
+      orderBy: { createdAt: 'desc' },
       select: { id: true },
     });
     if (!auction) return null;

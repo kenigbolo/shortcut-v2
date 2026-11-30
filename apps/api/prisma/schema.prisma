@@ -157,7 +157,7 @@ model Cargo {
   updatedAt         DateTime     @updatedAt
   matchScores       MatchScore[]
 
-  auction         Auction?  @relation("CargoAuction")
+  auctions        Auction[] @relation("CargoAuction")
   deals           Deal[]     @relation("DealCargo")
 
   @@index([ownerId])
@@ -187,7 +187,7 @@ model Ship {
   updatedAt         DateTime     @updatedAt
   matchScores       MatchScore[]
 
-  auction         Auction?  @relation("ShipAuction")
+  auctions        Auction[] @relation("ShipAuction")
   deals           Deal[]     @relation("DealShip")
 
   @@index([ownerId])
@@ -219,9 +219,9 @@ model MatchScore {
 
 model Auction {
   id          String        @id @default(cuid())
-  cargoId     String?       @unique
+  cargoId     String?
   cargo       Cargo?        @relation("CargoAuction", fields: [cargoId], references: [id], onDelete: Cascade)
-  shipId      String?       @unique
+  shipId      String?
   ship        Ship?         @relation("ShipAuction", fields: [shipId], references: [id], onDelete: Cascade)
   endsAt      DateTime
   status      AuctionStatus @default(OPEN)

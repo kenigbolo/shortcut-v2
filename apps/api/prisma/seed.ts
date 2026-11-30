@@ -255,7 +255,7 @@ export async function seedAuctions(prisma: PrismaClient): Promise<void> {
     const endsAt = new Date(
       Math.max(cargo.arrivalDate.getTime(), Date.now() + SEVEN_DAYS_MS),
     );
-    const existing = await prisma.auction.findUnique({
+    const existing = await prisma.auction.findFirst({
       where: { cargoId: cargo.id },
     });
     if (existing) {
@@ -286,7 +286,7 @@ export async function seedAuctions(prisma: PrismaClient): Promise<void> {
     const endsAt = new Date(
       Math.max(ship.departureDate.getTime(), Date.now() + SEVEN_DAYS_MS),
     );
-    const existing = await prisma.auction.findUnique({
+    const existing = await prisma.auction.findFirst({
       where: { shipId: ship.id },
     });
     if (existing) {

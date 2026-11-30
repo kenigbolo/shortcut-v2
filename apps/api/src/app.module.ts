@@ -10,6 +10,7 @@ import { CargosModule } from './cargos/cargos.module.js';
 import { ShipsModule } from './ships/ships.module.js';
 import { AuctionsModule } from './auctions/auctions.module.js';
 import { BidsModule } from './bids/bids.module.js';
+import { DealsModule } from './deals/deals.module.js';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { BidsModule } from './bids/bids.module.js';
     ShipsModule,
     AuctionsModule,
     BidsModule,
+    DealsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

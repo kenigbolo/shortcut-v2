@@ -153,7 +153,7 @@ describe('Auctions (e2e)', () => {
       const res = await cargoOwnerAgent.post('/cargos').send(cargoData);
       expect(res.status).toBe(201);
       cargoId = res.body.id;
-      const auction = await prisma.auction.findUnique({
+      const auction = await prisma.auction.findFirst({
         where: { cargoId },
       });
       expect(auction).not.toBeNull();
@@ -327,7 +327,7 @@ describe('Auctions (e2e)', () => {
       const res = await shipOwnerAgent.post('/ships').send(shipData);
       expect(res.status).toBe(201);
       shipId = res.body.id;
-      const auction = await prisma.auction.findUnique({ where: { shipId } });
+      const auction = await prisma.auction.findFirst({ where: { shipId } });
       expect(auction).not.toBeNull();
       auctionId = auction!.id;
     });
