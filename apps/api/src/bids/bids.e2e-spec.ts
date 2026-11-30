@@ -300,6 +300,23 @@ describe('Bids (e2e)', () => {
       expect(res.status).toBe(400);
     });
 
+    it('rejects an oversized price with 400 and emits no bid.count', async () => {
+      const { auctionId } = await createCargoAuction();
+      const events = app.get(AuctionEventsService);
+      const seen: any[] = [];
+      const sub = events.stream(auctionId).subscribe((e) => seen.push(e.data));
+
+      // 11 integer digits exceeds Decimal(12,2) (10 integer + 2 fraction).
+      const res = await shipAgent
+        .post(`/auctions/${auctionId}/bids`)
+        .send({ price: '12345678901.00' });
+      sub.unsubscribe();
+
+      expect(res.status).toBe(400);
+      expect(seen).toEqual([]);
+      expect(await prisma.bid.count({ where: { auctionId } })).toBe(0);
+    });
+
     it('rejects a note over 1000 chars with 400', async () => {
       const { auctionId } = await createCargoAuction();
       const res = await shipAgent
@@ -307,6 +324,45 @@ describe('Bids (e2e)', () => {
         .send({ price: '100.00', note: 'x'.repeat(1001) });
       expect(res.status).toBe(400);
     });
+
+    it.each([
+      ['an empty body', {}],
+      ['price: null', { price: null }],
+      ['note: null', { note: null }],
+    ])(
+      'rejects PATCH with %s using 400 and leaves the bid unchanged',
+      async (_label, patch) => {
+        const { auctionId } = await createCargoAuction();
+        const placed = await shipAgent
+          .post(`/auctions/${auctionId}/bids`)
+          .send({ price: '100.00', note: 'original' });
+        expect(placed.status).toBe(201);
+
+        const events = app.get(AuctionEventsService);
+        const seen: any[] = [];
+        const sub = events
+          .stream(auctionId)
+          .subscribe((e) => seen.push(e.data));
+
+        const res = await shipAgent
+          .patch(`/bids/${placed.body.id}`)
+          .send(patch);
+        sub.unsubscribe();
+
+        expect(res.status).toBe(400);
+        expect(seen).toEqual([]);
+
+        const stored = await prisma.bid.findUnique({
+          where: { id: placed.body.id },
+        });
+        expect(stored!.price.toFixed(2)).toBe('100.00');
+        expect(stored!.note).toBe('original');
+        expect(stored!.status).toBe('ACTIVE');
+        expect(
+          (await shipAgent.get(`/auctions/${auctionId}`)).body.bidCount,
+        ).toBe(1);
+      },
+    );
 
     it('rejects a bid after endsAt with 400', async () => {
       const { auctionId } = await createCargoAuction();

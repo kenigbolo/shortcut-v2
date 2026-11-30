@@ -97,9 +97,13 @@ export class BidsService {
   ): Promise<BidView> {
     const bid = await this.findOwnOpenBid(actor, bidId);
 
+    if (dto.price == null && dto.note == null) {
+      throw new BadRequestException('No bid fields to update');
+    }
+
     const data: Prisma.BidUpdateInput = {};
-    if (dto.price !== undefined) data.price = dto.price;
-    if (dto.note !== undefined) data.note = dto.note;
+    if (dto.price != null) data.price = dto.price;
+    if (dto.note != null) data.note = dto.note;
 
     const updated = await this.prisma.bid.update({
       where: { id: bid.id },
