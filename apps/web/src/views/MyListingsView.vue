@@ -307,7 +307,7 @@ onUnmounted(() => {
     </div>
 
     <div
-      class="mt-8 inline-flex rounded-xl border border-hairline bg-surface-soft p-1"
+      class="mt-8 inline-flex max-w-full overflow-x-auto rounded-xl border border-hairline bg-surface-soft p-1"
       role="tablist"
       aria-label="Listing type"
     >
@@ -319,7 +319,7 @@ onUnmounted(() => {
         :aria-selected="activeTab === 'cargo'"
         aria-controls="my-listings-cargo-panel"
         :tabindex="activeTab === 'cargo' ? 0 : -1"
-        class="min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        class="min-h-11 shrink-0 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         :class="
           activeTab === 'cargo'
             ? 'bg-surface text-body shadow-card'
@@ -338,7 +338,7 @@ onUnmounted(() => {
         :aria-selected="activeTab === 'ship'"
         aria-controls="my-listings-ship-panel"
         :tabindex="activeTab === 'ship' ? 0 : -1"
-        class="min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        class="min-h-11 shrink-0 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         :class="
           activeTab === 'ship'
             ? 'bg-surface text-body shadow-card'
@@ -357,7 +357,7 @@ onUnmounted(() => {
         :aria-selected="activeTab === 'bids'"
         aria-controls="my-listings-bids-panel"
         :tabindex="activeTab === 'bids' ? 0 : -1"
-        class="min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        class="min-h-11 shrink-0 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         :class="
           activeTab === 'bids'
             ? 'bg-surface text-body shadow-card'
@@ -376,7 +376,7 @@ onUnmounted(() => {
         :aria-selected="activeTab === 'deals'"
         aria-controls="my-listings-deals-panel"
         :tabindex="activeTab === 'deals' ? 0 : -1"
-        class="min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        class="min-h-11 shrink-0 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         :class="
           activeTab === 'deals'
             ? 'bg-surface text-body shadow-card'

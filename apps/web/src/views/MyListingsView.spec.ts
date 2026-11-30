@@ -244,6 +244,35 @@ describe('MyListingsView', () => {
     expect(wrapper.find('#my-listings-deals-panel').attributes('role')).toBe('tabpanel')
   })
 
+  it('keeps all four tab labels on one line within a scrollable tablist at 360px', async () => {
+    const originalWidth = window.innerWidth
+    window.innerWidth = 360
+    window.dispatchEvent(new Event('resize'))
+    try {
+      const { wrapper } = await render()
+
+      const tablist = wrapper.find('[role="tablist"]')
+      expect(tablist.classes()).toContain('max-w-full')
+      expect(tablist.classes()).toContain('overflow-x-auto')
+
+      const tabs = wrapper.findAll('[role="tab"]')
+      expect(tabs.map((tab) => tab.text())).toEqual([
+        'My cargo',
+        'My ships',
+        'My bids',
+        'My deals',
+      ])
+      for (const tab of tabs) {
+        expect(tab.text()).not.toContain('\n')
+        expect(tab.classes()).toContain('whitespace-nowrap')
+        expect(tab.classes()).toContain('shrink-0')
+      }
+    } finally {
+      window.innerWidth = originalWidth
+      window.dispatchEvent(new Event('resize'))
+    }
+  })
+
   it('switching to bids fetches my bids and shows price, status badge and listing link', async () => {
     const bid: BidMineItem = {
       id: 'bid-1',
