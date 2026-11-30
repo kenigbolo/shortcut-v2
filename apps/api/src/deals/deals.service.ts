@@ -201,8 +201,9 @@ export class DealsService {
   }
 
   /**
-   * Either participant cancels a deal that is not yet COMPLETED. Sets
-   * CANCELLED with reason and the listing CLOSED; never reopens bidding.
+   * Either participant cancels a PROPOSED or ACCEPTED deal. Sets CANCELLED
+   * with reason and the listing CLOSED; never reopens bidding. An already
+   * CANCELLED deal is returned unchanged (idempotent retry).
    */
   async cancel(id: string, userId: string, reason: string): Promise<DealView> {
     assertReason(reason);
@@ -212,13 +213,23 @@ export class DealsService {
       if (deal.status === DealStatus.COMPLETED) {
         throw new BadRequestException('A COMPLETED deal cannot be cancelled');
       }
+      if (deal.status === DealStatus.CANCELLED) {
+        // Idempotent retry: a rejected deal already has a fresh auction round.
+        // Re-running cleanup here would cancel that round and its new bid.
+        return { view: await loadView(tx, deal.id), event: null };
+      }
 
       const claimed = await tx.deal.updateMany({
-        where: { id: deal.id, status: { not: DealStatus.COMPLETED } },
+        where: {
+          id: deal.id,
+          status: { in: [DealStatus.PROPOSED, DealStatus.ACCEPTED] },
+        },
         data: { status: DealStatus.CANCELLED, rejectReason: reason },
       });
       if (claimed.count !== 1) {
-        throw new BadRequestException('A COMPLETED deal cannot be cancelled');
+        throw new BadRequestException(
+          'Only a PROPOSED or ACCEPTED deal can be cancelled',
+        );
       }
 
       // listing is CLOSED; cascade cancels any open auction + active bids;
@@ -247,7 +258,7 @@ export class DealsService {
       return { view: await loadView(tx, deal.id), event };
     });
 
-    this.events.emit(event);
+    if (event) this.events.emit(event);
     return view;
   }
 }

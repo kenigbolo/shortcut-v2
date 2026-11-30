@@ -463,6 +463,101 @@ describe('Deals (e2e)', () => {
       });
       sub.unsubscribe();
     });
+
+    it('repeated cancel after rejection is idempotent and preserves the fresh round', async () => {
+      const { auctionId, cargoId, dealId } = await createProposedCargoDeal();
+      const seen: AuctionEvent[] = [];
+      const sub = events
+        .stream(auctionId)
+        .subscribe((message) => seen.push(message.data as AuctionEvent));
+
+      const rejected = await ownerAgent
+        .patch(`/deals/${dealId}/reject`)
+        .send({ reason: 'Wrong vessel' });
+      expect(rejected.status).toBe(200);
+
+      // round 2 is live and has a fresh active bid
+      const fresh = await prisma.auction.findFirst({
+        where: { cargoId, status: 'OPEN' },
+      });
+      expect(fresh).not.toBeNull();
+      const bid = await shipAgent
+        .post(`/auctions/${fresh!.id}/bids`)
+        .send({ price: '900.00' });
+      expect(bid.status).toBe(201);
+      expect(seen.filter((e) => e.type === 'deal.updated')).toHaveLength(1);
+
+      // seller retry on the now-CANCELLED deal
+      const sellerRetry = await ownerAgent
+        .patch(`/deals/${dealId}/cancel`)
+        .send({ reason: 'Seller retry' });
+      expect(sellerRetry.status).toBe(200);
+      expect(sellerRetry.body.status).toBe('CANCELLED');
+
+      // buyer retry on the same CANCELLED deal
+      const buyerRetry = await shipAgent
+        .patch(`/deals/${dealId}/cancel`)
+        .send({ reason: 'Buyer retry' });
+      expect(buyerRetry.status).toBe(200);
+      expect(buyerRetry.body.status).toBe('CANCELLED');
+
+      // round 2 untouched: no new round wiped, no bids expired, listing still open
+      expect(await prisma.auction.count({ where: { cargoId } })).toBe(2);
+      expect(
+        (await prisma.auction.findUnique({ where: { id: fresh!.id } }))!.status,
+      ).toBe('OPEN');
+      expect(
+        (await prisma.bid.findFirst({ where: { auctionId: fresh!.id } }))!.status,
+      ).toBe('ACTIVE');
+      expect((await ownerAgent.get(`/cargos/${cargoId}`)).body.status).toBe(
+        'OPEN',
+      );
+      // idempotency: original reason kept and no extra deal.updated emissions
+      expect(
+        (await prisma.deal.findUnique({ where: { id: dealId } }))!.rejectReason,
+      ).toBe('Wrong vessel');
+      expect(seen.filter((e) => e.type === 'deal.updated')).toHaveLength(1);
+      sub.unsubscribe();
+    });
+
+    it('a real cancel of a PROPOSED deal still closes the listing and leaves no OPEN round', async () => {
+      const { auctionId, cargoId, dealId } = await createProposedCargoDeal();
+
+      const res = await shipAgent
+        .patch(`/deals/${dealId}/cancel`)
+        .send({ reason: 'Changed plans' });
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('CANCELLED');
+      expect(
+        (await prisma.auction.findUnique({ where: { id: auctionId } }))!.status,
+      ).toBe('CLOSED');
+      expect(
+        await prisma.auction.count({ where: { cargoId, status: 'OPEN' } }),
+      ).toBe(0);
+      expect((await ownerAgent.get(`/cargos/${cargoId}`)).body.status).toBe(
+        'CLOSED',
+      );
+    });
+
+    it('a real cancel of an ACCEPTED deal still closes the listing and leaves no OPEN round', async () => {
+      const { auctionId, cargoId, dealId } = await createProposedCargoDeal();
+      await autoAccept(dealId);
+
+      const res = await ownerAgent
+        .patch(`/deals/${dealId}/cancel`)
+        .send({ reason: 'Changed plans' });
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('CANCELLED');
+      expect(
+        (await prisma.auction.findUnique({ where: { id: auctionId } }))!.status,
+      ).toBe('CLOSED');
+      expect(
+        await prisma.auction.count({ where: { cargoId, status: 'OPEN' } }),
+      ).toBe(0);
+      expect((await ownerAgent.get(`/cargos/${cargoId}`)).body.status).toBe(
+        'CLOSED',
+      );
+    });
   });
 
   describe('reads', () => {
