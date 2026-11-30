@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import type { AxiosResponse } from 'axios'
-import { cargosApi } from '@/api/client'
+import { auctionsApi, bidsApi, cargosApi } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import CargoDetailView from '@/views/CargoDetailView.vue'
 import type { Cargo, Me } from '@/types/api'
@@ -20,6 +20,8 @@ vi.mock('@/api/client', () => ({
     cancel: vi.fn(),
   },
   shipsApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
+  auctionsApi: { get: vi.fn(), eventsUrl: vi.fn(() => 'http://localhost/events') },
+  bidsApi: { place: vi.fn(), update: vi.fn(), withdraw: vi.fn(), mine: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
 }))
 
@@ -159,6 +161,42 @@ describe('cargo detail view', () => {
     await flushPromises()
 
     expect(cargosApi.cancel).not.toHaveBeenCalled()
+  })
+
+  it('mounts the auction panel above the match score when an auction exists', async () => {
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        onmessage = null
+        onerror = null
+        constructor(_url: string, _init?: EventSourceInit) {}
+        close(): void {}
+      },
+    )
+    const auction = {
+      id: 'a1',
+      status: 'OPEN' as const,
+      endsAt: new Date(Date.now() + 600_000).toISOString(),
+      bidCount: 0,
+      winner: null,
+    }
+    vi.mocked(cargosApi.get).mockResolvedValue(response({ ...cargo, auction }))
+    vi.mocked(auctionsApi.get).mockResolvedValue(response(auction))
+    vi.mocked(bidsApi.mine).mockResolvedValue(response([]))
+
+    const { wrapper } = await render()
+
+    const panel = wrapper.find('[data-testid="auction-panel"]')
+    expect(panel.exists()).toBe(true)
+    const html = wrapper.html()
+    expect(html.indexOf('data-testid="auction-panel"')).toBeLessThan(html.indexOf('Match score'))
+    expect(wrapper.text()).toContain('Score pending')
+    vi.unstubAllGlobals()
+  })
+
+  it('omits the auction panel when the listing has no auction', async () => {
+    const { wrapper } = await render()
+    expect(wrapper.find('[data-testid="auction-panel"]').exists()).toBe(false)
   })
 
   it('offers a retry when the detail request fails', async () => {

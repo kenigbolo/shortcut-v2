@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import AuctionPanel from '@/components/AuctionPanel.vue'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
 import ScorePending from '@/components/ScorePending.vue'
@@ -211,6 +212,14 @@ onMounted(load)
               </div>
             </div>
           </BaseCard>
+
+          <AuctionPanel
+            v-if="listing.auction"
+            :listing-id="id"
+            kind="ship"
+            :owner-id="listing.ownerId"
+            :auction-id="listing.auction.id"
+          />
 
           <BaseCard padding="lg">
             <h2 class="text-sm font-bold uppercase tracking-[0.12em] text-muted">Match score</h2>
