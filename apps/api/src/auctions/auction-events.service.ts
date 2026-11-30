@@ -1,5 +1,5 @@
 import { Injectable, MessageEvent } from '@nestjs/common';
-import { asObservable, Observable, Subject } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import { DealStatus } from '@prisma/client';
 
 export type AuctionWinner = {
