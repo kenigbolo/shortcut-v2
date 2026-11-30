@@ -1,41 +1,92 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Toast from '@/components/Toast.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useBidStore } from '@/stores/bid'
 import { useCargoStore } from '@/stores/cargo'
+import { useDealStore } from '@/stores/deal'
 import { useShipStore } from '@/stores/ship'
-import type { Cargo, Ship } from '@/types/api'
+import type { BidMineItem, BidView, Cargo, DealView, ListingKind, Ship } from '@/types/api'
 
-type Tab = 'cargo' | 'ship'
+type Tab = 'cargo' | 'ship' | 'bids' | 'deals'
 
-const tabs: Tab[] = ['cargo', 'ship']
+const tabs: Tab[] = ['cargo', 'ship', 'bids', 'deals']
 
 const cargoStore = useCargoStore()
 const shipStore = useShipStore()
+const bidStore = useBidStore()
+const dealStore = useDealStore()
+const auth = useAuthStore()
 
 const activeTab = ref<Tab>('cargo')
 const actionError = ref<string | null>(null)
 const cancellingId = ref<string | null>(null)
+const actionPendingId = ref<string | null>(null)
 const cargoTabRef = ref<HTMLButtonElement | null>(null)
 const shipTabRef = ref<HTMLButtonElement | null>(null)
+const bidsTabRef = ref<HTMLButtonElement | null>(null)
+const dealsTabRef = ref<HTMLButtonElement | null>(null)
 
 const cargoItems = computed(() => cargoStore.items)
 const shipItems = computed(() => shipStore.items)
+/** The caller's own bids; only own bids are ever listed (amounts are private until close). */
+const bidItems = computed<BidView[]>(() => bidStore.mine)
+/** The caller's deals as seller or buyer. */
+const dealItems = computed<DealView[]>(() => dealStore.items)
+/** Current user id, for owner-only actions; `null` when signed out. */
+const currentUserId = computed<string | null>(() => auth.user?.id ?? null)
 
-const loading = computed(() =>
-  activeTab.value === 'cargo' ? cargoStore.loading : shipStore.loading,
-)
+const loading = computed(() => {
+  switch (activeTab.value) {
+    case 'cargo':
+      return cargoStore.loading
+    case 'ship':
+      return shipStore.loading
+    case 'bids':
+      return bidStore.loading
+    case 'deals':
+      return dealStore.loading
+  }
+})
 
-const listError = computed(() =>
-  activeTab.value === 'cargo' ? cargoStore.error : shipStore.error,
-)
+const listError = computed(() => {
+  switch (activeTab.value) {
+    case 'cargo':
+      return cargoStore.error
+    case 'ship':
+      return shipStore.error
+    case 'bids':
+      return bidStore.error
+    case 'deals':
+      return dealStore.error
+  }
+})
 
 function tabRef(tab: Tab): HTMLButtonElement | null {
-  return tab === 'cargo' ? cargoTabRef.value : shipTabRef.value
+  switch (tab) {
+    case 'cargo':
+      return cargoTabRef.value
+    case 'ship':
+      return shipTabRef.value
+    case 'bids':
+      return bidsTabRef.value
+    case 'deals':
+      return dealsTabRef.value
+  }
+}
+
+/** Ruling: `mine` is typed `BidView[]`; rows from `fetchMine()` are `BidMineItem`s, `place()` appends plain `BidView`s. */
+function isBidMineItem(bid: BidView): bid is BidMineItem {
+  return 'listing' in bid
+}
+
+function listingRoute(kind: ListingKind, id: string): string {
+  return kind === 'cargo' ? `/cargos/${id}` : `/ships/${id}`
 }
 
 function formatType(value: string): string {
@@ -67,10 +118,20 @@ async function loadShip(): Promise<void> {
   await shipStore.fetchList({ owner: 'me' })
 }
 
+async function loadBids(): Promise<void> {
+  await bidStore.fetchMine()
+}
+
+async function loadDeals(): Promise<void> {
+  await dealStore.fetchList()
+}
+
 function loadActive(): void {
   actionError.value = null
   if (activeTab.value === 'cargo') void loadCargo()
-  else void loadShip()
+  else if (activeTab.value === 'ship') void loadShip()
+  else if (activeTab.value === 'bids') void loadBids()
+  else void loadDeals()
 }
 
 async function focusTab(tab: Tab): Promise<void> {
@@ -92,9 +153,9 @@ async function onTabKeydown(event: KeyboardEvent, current: Tab): Promise<void> {
   } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
     next = tabs[(currentIndex - 1 + tabs.length) % tabs.length] ?? current
   } else if (event.key === 'Home') {
-    next = 'cargo'
+    next = tabs[0] ?? current
   } else if (event.key === 'End') {
-    next = 'ship'
+    next = tabs[tabs.length - 1] ?? current
   }
 
   if (!next) return
@@ -135,10 +196,81 @@ async function cancelShip(id: string): Promise<void> {
   await loadShip()
 }
 
+/* ------------------------------ countdown ------------------------------ */
+
+const now = ref(Date.now())
+let tickTimer: ReturnType<typeof setInterval> | null = null
+
+function formatCountdown(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000))
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  if (hours > 0) return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+  return `${pad(minutes)}:${pad(seconds)}`
+}
+
+function acceptCountdown(iso: string): string {
+  const end = Date.parse(iso)
+  if (Number.isNaN(end)) return '00:00'
+  return formatCountdown(end - now.value)
+}
+
+/* ------------------------------- actions ------------------------------- */
+
+async function withdrawBid(id: string): Promise<void> {
+  actionError.value = null
+  actionPendingId.value = id
+  const updated = await bidStore.withdraw(id)
+  actionPendingId.value = null
+  if (!updated) {
+    actionError.value = bidStore.error ?? 'Could not withdraw this bid.'
+  }
+}
+
+async function rejectDeal(id: string): Promise<void> {
+  const reason = window.prompt('Reason for rejecting this deal?')
+  if (reason === null) return
+  if (!reason.trim()) return
+  actionError.value = null
+  actionPendingId.value = id
+  const updated = await dealStore.reject(id, reason.trim())
+  actionPendingId.value = null
+  if (!updated) {
+    actionError.value = dealStore.error ?? 'Could not reject this deal.'
+  }
+}
+
+async function completeDeal(id: string): Promise<void> {
+  actionError.value = null
+  actionPendingId.value = id
+  const updated = await dealStore.complete(id)
+  actionPendingId.value = null
+  if (!updated) {
+    actionError.value = dealStore.error ?? 'Could not complete this deal.'
+  }
+}
+
+async function cancelDeal(id: string): Promise<void> {
+  const reason = window.prompt('Reason for cancelling this deal?')
+  if (reason === null) return
+  if (!reason.trim()) return
+  actionError.value = null
+  actionPendingId.value = id
+  const updated = await dealStore.cancel(id, reason.trim())
+  actionPendingId.value = null
+  if (!updated) {
+    actionError.value = dealStore.error ?? 'Could not cancel this deal.'
+  }
+}
+
 function dismissError(): void {
   actionError.value = null
   if (activeTab.value === 'cargo') cargoStore.error = null
-  else shipStore.error = null
+  else if (activeTab.value === 'ship') shipStore.error = null
+  else if (activeTab.value === 'bids') bidStore.error = null
+  else dealStore.error = null
 }
 
 watch(activeTab, () => {
@@ -147,6 +279,16 @@ watch(activeTab, () => {
 
 onMounted(() => {
   void loadCargo()
+  tickTimer = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+})
+
+onUnmounted(() => {
+  if (tickTimer !== null) {
+    clearInterval(tickTimer)
+    tickTimer = null
+  }
 })
 </script>
 
@@ -206,6 +348,44 @@ onMounted(() => {
         @keydown="onTabKeydown($event, 'ship')"
       >
         My ships
+      </button>
+      <button
+        id="my-listings-bids-tab"
+        ref="bidsTabRef"
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'bids'"
+        aria-controls="my-listings-bids-panel"
+        :tabindex="activeTab === 'bids' ? 0 : -1"
+        class="min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        :class="
+          activeTab === 'bids'
+            ? 'bg-surface text-body shadow-card'
+            : 'text-muted hover:text-body'
+        "
+        @click="switchTab('bids')"
+        @keydown="onTabKeydown($event, 'bids')"
+      >
+        My bids
+      </button>
+      <button
+        id="my-listings-deals-tab"
+        ref="dealsTabRef"
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'deals'"
+        aria-controls="my-listings-deals-panel"
+        :tabindex="activeTab === 'deals' ? 0 : -1"
+        class="min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        :class="
+          activeTab === 'deals'
+            ? 'bg-surface text-body shadow-card'
+            : 'text-muted hover:text-body'
+        "
+        @click="switchTab('deals')"
+        @keydown="onTabKeydown($event, 'deals')"
+      >
+        My deals
       </button>
     </div>
 
@@ -360,6 +540,184 @@ onMounted(() => {
                   @click="cancelShip(ship.id)"
                 >
                   {{ ship.status === 'CANCELLED' ? 'Cancelled' : 'Cancel' }}
+                </BaseButton>
+              </div>
+            </div>
+          </BaseCard>
+        </li>
+      </ul>
+    </div>
+
+    <!-- My bids -->
+    <div
+      id="my-listings-bids-panel"
+      role="tabpanel"
+      aria-labelledby="my-listings-bids-tab"
+      class="mt-6"
+      :hidden="activeTab !== 'bids'"
+    >
+      <div v-if="loading && bidItems.length === 0" class="space-y-4" role="status">
+        <p class="sr-only">Loading your bids…</p>
+        <BaseCard v-for="n in 3" :key="n" padding="md">
+          <SkeletonBlock width="35%" height="0.9rem" />
+          <SkeletonBlock class="mt-3" width="60%" height="1.2rem" />
+        </BaseCard>
+      </div>
+
+      <div
+        v-else-if="!listError && bidItems.length === 0"
+        class="rounded-card border border-dashed border-hairline px-6 py-14 text-center"
+      >
+        <p class="text-base font-semibold text-body">You haven't placed any bids yet.</p>
+        <p class="mt-2 text-sm text-muted">Bid on an open auction to place your sealed offer.</p>
+      </div>
+
+      <ul v-else class="space-y-4">
+        <li v-for="bid in bidItems" :key="bid.id">
+          <BaseCard padding="md">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-3">
+                  <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                    Bid
+                  </p>
+                  <span
+                    class="inline-flex items-center rounded-full border border-hairline bg-surface-soft px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em]"
+                    :class="
+                      bid.status === 'ACTIVE'
+                        ? 'border-brand/30 text-brand-strong dark:text-brand'
+                        : 'text-muted'
+                    "
+                  >
+                    {{ bid.status }}
+                  </span>
+                  <span
+                    v-if="isBidMineItem(bid) && bid.deal"
+                    class="inline-flex items-center rounded-full border border-hairline bg-surface-soft px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted"
+                  >
+                    Deal · {{ bid.deal.status }}
+                  </span>
+                </div>
+                <RouterLink
+                  v-if="isBidMineItem(bid)"
+                  :to="listingRoute(bid.listing.kind, bid.listing.id)"
+                  class="mt-1 block text-base font-bold text-body hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dark:hover:text-brand"
+                >
+                  {{ (bid.listing.from ?? '—') + ' → ' + (bid.listing.to ?? '—') }}
+                </RouterLink>
+                <p class="mt-1 font-mono text-sm font-semibold tabular-nums text-body">
+                  {{ bid.price }}
+                </p>
+                <p class="mt-1 text-sm text-muted">Placed {{ formatDate(bid.createdAt) }}</p>
+              </div>
+              <div v-if="bid.status === 'ACTIVE'" class="flex shrink-0 flex-wrap gap-3">
+                <BaseButton
+                  variant="danger"
+                  size="sm"
+                  :loading="actionPendingId === bid.id"
+                  @click="withdrawBid(bid.id)"
+                >
+                  Withdraw
+                </BaseButton>
+              </div>
+            </div>
+          </BaseCard>
+        </li>
+      </ul>
+    </div>
+
+    <!-- My deals -->
+    <div
+      id="my-listings-deals-panel"
+      role="tabpanel"
+      aria-labelledby="my-listings-deals-tab"
+      class="mt-6"
+      :hidden="activeTab !== 'deals'"
+    >
+      <div v-if="loading && dealItems.length === 0" class="space-y-4" role="status">
+        <p class="sr-only">Loading your deals…</p>
+        <BaseCard v-for="n in 3" :key="n" padding="md">
+          <SkeletonBlock width="35%" height="0.9rem" />
+          <SkeletonBlock class="mt-3" width="60%" height="1.2rem" />
+        </BaseCard>
+      </div>
+
+      <div
+        v-else-if="!listError && dealItems.length === 0"
+        class="rounded-card border border-dashed border-hairline px-6 py-14 text-center"
+      >
+        <p class="text-base font-semibold text-body">No deals yet.</p>
+        <p class="mt-2 text-sm text-muted">When a bid is accepted, the deal appears here.</p>
+      </div>
+
+      <ul v-else class="space-y-4">
+        <li v-for="deal in dealItems" :key="deal.id">
+          <BaseCard padding="md">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-3">
+                  <p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                    Deal
+                  </p>
+                  <span
+                    class="inline-flex items-center rounded-full border border-hairline bg-surface-soft px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em]"
+                    :class="
+                      deal.status === 'ACCEPTED' || deal.status === 'COMPLETED'
+                        ? 'border-brand/30 text-brand-strong dark:text-brand'
+                        : 'text-muted'
+                    "
+                  >
+                    {{ deal.status }}
+                  </span>
+                </div>
+                <RouterLink
+                  :to="listingRoute(deal.listing.kind, deal.listing.id)"
+                  class="mt-1 block text-base font-bold text-body hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus dark:hover:text-brand"
+                >
+                  {{ (deal.listing.from ?? '—') + ' → ' + (deal.listing.to ?? '—') }}
+                </RouterLink>
+                <p class="mt-1 font-mono text-sm font-semibold tabular-nums text-body">
+                  {{ deal.price }}
+                </p>
+                <p class="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
+                  <span class="font-semibold text-body">Accept by</span>
+                  <time :datetime="deal.acceptBy" class="font-mono tabular-nums">
+                    {{ acceptCountdown(deal.acceptBy) }}
+                    <span class="sr-only">Accept by {{ deal.acceptBy }}</span>
+                  </time>
+                </p>
+              </div>
+              <div class="flex shrink-0 flex-wrap gap-3">
+                <BaseButton
+                  v-if="
+                    deal.status === 'PROPOSED' &&
+                    currentUserId !== null &&
+                    deal.sellerId === currentUserId
+                  "
+                  variant="danger"
+                  size="sm"
+                  :loading="actionPendingId === deal.id"
+                  @click="rejectDeal(deal.id)"
+                >
+                  Reject
+                </BaseButton>
+                <BaseButton
+                  v-if="deal.status === 'ACCEPTED'"
+                  variant="primary"
+                  size="sm"
+                  :loading="actionPendingId === deal.id"
+                  @click="completeDeal(deal.id)"
+                >
+                  Complete
+                </BaseButton>
+                <BaseButton
+                  v-if="deal.status !== 'COMPLETED' && deal.status !== 'CANCELLED'"
+                  variant="secondary"
+                  size="sm"
+                  :loading="actionPendingId === deal.id"
+                  @click="cancelDeal(deal.id)"
+                >
+                  Cancel
                 </BaseButton>
               </div>
             </div>

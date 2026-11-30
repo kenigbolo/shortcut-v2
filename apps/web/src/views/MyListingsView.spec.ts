@@ -3,9 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { AxiosResponse } from 'axios'
-import { cargosApi, shipsApi } from '@/api/client'
+import { bidsApi, cargosApi, dealsApi, shipsApi } from '@/api/client'
+import { useAuthStore } from '@/stores/auth'
 import MyListingsView from '@/views/MyListingsView.vue'
-import type { Cargo, ListingResponse, Ship } from '@/types/api'
+import type { BidMineItem, Cargo, DealView, ListingResponse, Me, Ship } from '@/types/api'
 
 vi.mock('@/api/client', () => ({
   authApi: { register: vi.fn(), login: vi.fn(), logout: vi.fn() },
@@ -19,6 +20,8 @@ vi.mock('@/api/client', () => ({
     cancel: vi.fn(),
   },
   shipsApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
+  bidsApi: { place: vi.fn(), update: vi.fn(), withdraw: vi.fn(), mine: vi.fn() },
+  dealsApi: { list: vi.fn(), get: vi.fn(), reject: vi.fn(), complete: vi.fn(), cancel: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
 }))
 
@@ -98,6 +101,8 @@ describe('MyListingsView', () => {
     vi.clearAllMocks()
     vi.mocked(cargosApi.list).mockResolvedValue(response(cargoListing([cargo])))
     vi.mocked(shipsApi.list).mockResolvedValue(response(shipListing([ship])))
+    vi.mocked(bidsApi.mine).mockResolvedValue(response([]))
+    vi.mocked(dealsApi.list).mockResolvedValue(response([]))
   })
 
   afterEach(() => {
@@ -222,6 +227,133 @@ describe('MyListingsView', () => {
 
     await cargoTab.trigger('keydown', { key: 'End' })
     await flushPromises()
-    expect(shipTab.attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('#my-listings-deals-tab').attributes('aria-selected')).toBe('true')
+  })
+
+  it('renders four workspace tabs', async () => {
+    const { wrapper } = await render()
+
+    const tabs = wrapper.findAll('[role="tab"]')
+    expect(tabs.map((t) => t.attributes('id'))).toEqual([
+      'my-listings-cargo-tab',
+      'my-listings-ship-tab',
+      'my-listings-bids-tab',
+      'my-listings-deals-tab',
+    ])
+    expect(wrapper.find('#my-listings-bids-panel').attributes('role')).toBe('tabpanel')
+    expect(wrapper.find('#my-listings-deals-panel').attributes('role')).toBe('tabpanel')
+  })
+
+  it('switching to bids fetches my bids and shows price, status badge and listing link', async () => {
+    const bid: BidMineItem = {
+      id: 'bid-1',
+      bidderId: 'user-1',
+      price: '150.00',
+      note: null,
+      status: 'WITHDRAWN',
+      createdAt: '2026-11-29T00:00:00.000Z',
+      auctionId: 'auc-1',
+      listing: {
+        id: 'cargo-1',
+        kind: 'cargo',
+        from: 'Lisbon',
+        to: 'Rotterdam',
+        date: '2026-12-10T00:00:00.000Z',
+      },
+      deal: null,
+    }
+    vi.mocked(bidsApi.mine).mockResolvedValue(response([bid]))
+    const { wrapper } = await render()
+
+    await wrapper.find('#my-listings-bids-tab').trigger('click')
+    await flushPromises()
+
+    expect(bidsApi.mine).toHaveBeenCalled()
+    const panel = wrapper.find('#my-listings-bids-panel')
+    expect(panel.text()).toContain('150.00')
+    expect(panel.text()).toContain('WITHDRAWN')
+    expect(panel.find('a[href="/cargos/cargo-1"]').exists()).toBe(true)
+  })
+
+  it('withdraws an ACTIVE bid from the bids tab', async () => {
+    const bid: BidMineItem = {
+      id: 'bid-1',
+      bidderId: 'user-1',
+      price: '150.00',
+      note: null,
+      status: 'ACTIVE',
+      createdAt: '2026-11-29T00:00:00.000Z',
+      auctionId: 'auc-1',
+      listing: {
+        id: 'cargo-1',
+        kind: 'cargo',
+        from: 'Lisbon',
+        to: 'Rotterdam',
+        date: '2026-12-10T00:00:00.000Z',
+      },
+      deal: null,
+    }
+    vi.mocked(bidsApi.mine).mockResolvedValue(response([bid]))
+    vi.mocked(bidsApi.withdraw).mockResolvedValue(response({ ...bid, status: 'WITHDRAWN' }))
+    const { wrapper } = await render()
+
+    await wrapper.find('#my-listings-bids-tab').trigger('click')
+    await flushPromises()
+
+    const withdraw = wrapper.findAll('button').find((b) => b.text() === 'Withdraw')
+    expect(withdraw).toBeDefined()
+    await withdraw!.trigger('click')
+    await flushPromises()
+
+    expect(bidsApi.withdraw).toHaveBeenCalledWith('bid-1')
+  })
+
+  it('switching to deals fetches my deals and shows acceptBy countdown and owner-only Reject', async () => {
+    const me: Me = {
+      id: 'user-1',
+      email: 'me@shortcut.test',
+      username: 'me',
+      role: 'CARGO_OWNER',
+      verified: true,
+      profile: null,
+      cargoProfile: null,
+      shipProfile: null,
+      brokerProfile: null,
+    }
+    const deal: DealView = {
+      id: 'deal-1',
+      auctionId: 'auc-1',
+      cargoId: 'cargo-1',
+      shipId: null,
+      buyerId: 'user-2',
+      sellerId: 'user-1',
+      price: '150.00',
+      status: 'PROPOSED',
+      rejectReason: null,
+      acceptBy: '2999-12-10T00:00:00.000Z',
+      completedAt: null,
+      createdAt: '2026-11-29T00:00:00.000Z',
+      updatedAt: '2026-11-29T00:00:00.000Z',
+      listing: {
+        id: 'cargo-1',
+        kind: 'cargo',
+        from: 'Lisbon',
+        to: 'Rotterdam',
+        date: '2026-12-10T00:00:00.000Z',
+      },
+    }
+    vi.mocked(dealsApi.list).mockResolvedValue(response([deal]))
+    const { wrapper } = await render()
+    useAuthStore().setUser(me)
+
+    await wrapper.find('#my-listings-deals-tab').trigger('click')
+    await flushPromises()
+
+    expect(dealsApi.list).toHaveBeenCalled()
+    const panel = wrapper.find('#my-listings-deals-panel')
+    expect(panel.text()).toContain('PROPOSED')
+    expect(panel.text()).toContain('2999-12-10')
+    expect(panel.find('a[href="/cargos/cargo-1"]').exists()).toBe(true)
+    expect(panel.findAll('button').some((b) => b.text() === 'Reject')).toBe(true)
   })
 })
