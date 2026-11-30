@@ -1,0 +1,164 @@
+import { Injectable } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
+import {
+  AuctionStatus,
+  BidStatus,
+  CargoStatus,
+  DealStatus,
+  ShipStatus,
+} from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  AuctionClosedEvent,
+  AuctionEventsService,
+  DealUpdatedEvent,
+} from './auction-events.service.js';
+
+const ACCEPT_WINDOW_MS = 48 * 3600 * 1000;
+const DEFAULT_CLOSE_INTERVAL_MS = 30000;
+
+@Injectable()
+export class AuctionTransitionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: AuctionEventsService,
+  ) {}
+
+  async processDue(now: Date): Promise<void> {
+    await this.closeDueAuctions(now);
+    await this.acceptDueDeals(now);
+  }
+
+  @Interval(Number(process.env.CLOSE_INTERVAL_MS ?? DEFAULT_CLOSE_INTERVAL_MS))
+  async runScheduledTransitions(): Promise<void> {
+    if (process.env.NODE_ENV === 'test') return;
+    await this.processDue(new Date());
+  }
+
+  private async closeDueAuctions(now: Date): Promise<void> {
+    const due = await this.prisma.auction.findMany({
+      where: { status: AuctionStatus.OPEN, endsAt: { lte: now } },
+    });
+
+    for (const auction of due) {
+      const emitted = await this.prisma.$transaction(async (tx) => {
+        const winner = await tx.bid.findFirst({
+          where: { auctionId: auction.id, status: BidStatus.ACTIVE },
+          orderBy: [{ price: 'asc' }, { createdAt: 'asc' }],
+          include: { bidder: { select: { username: true } } },
+        });
+
+        const claimed = await tx.auction.updateMany({
+          where: { id: auction.id, status: AuctionStatus.OPEN },
+          data: {
+            status: winner ? AuctionStatus.CLOSED : AuctionStatus.CANCELLED,
+            winnerBidId: winner?.id ?? null,
+          },
+        });
+        if (claimed.count !== 1) return [];
+
+        const closedEvent: AuctionClosedEvent = {
+          type: 'auction.closed',
+          auctionId: auction.id,
+          status: winner ? 'CLOSED' : 'CANCELLED',
+          winner: winner
+            ? {
+                bidderId: winner.bidderId,
+                username: winner.bidder.username,
+                price: winner.price.toFixed(2),
+              }
+            : null,
+        };
+
+        if (!winner) return [closedEvent];
+
+        // mirrored FK rule: exactly one listing is set, matching the auction
+        const cargoId = auction.cargoId;
+        const shipId = cargoId == null ? auction.shipId : null;
+
+        let sellerId: string | null = null;
+        if (cargoId != null) {
+          const cargo = await tx.cargo.findUnique({
+            where: { id: cargoId },
+            select: { ownerId: true },
+          });
+          sellerId = cargo?.ownerId ?? null;
+        } else if (shipId != null) {
+          const ship = await tx.ship.findUnique({
+            where: { id: shipId },
+            select: { ownerId: true },
+          });
+          sellerId = ship?.ownerId ?? null;
+        }
+        if (sellerId == null || (cargoId == null && shipId == null)) {
+          throw new Error(`auction ${auction.id} has no listing to sell`);
+        }
+
+        const acceptBy = new Date(now.getTime() + ACCEPT_WINDOW_MS);
+        const deal = await tx.deal.create({
+          data: {
+            auctionId: auction.id,
+            cargoId,
+            shipId,
+            buyerId: winner.bidderId,
+            sellerId,
+            price: winner.price,
+            status: DealStatus.PROPOSED,
+            acceptBy,
+          },
+        });
+
+        const dealEvent: DealUpdatedEvent = {
+          type: 'deal.updated',
+          auctionId: auction.id,
+          dealId: deal.id,
+          status: DealStatus.PROPOSED,
+          acceptBy: acceptBy.toISOString(),
+        };
+
+        return [closedEvent, dealEvent];
+      });
+
+      for (const event of emitted) this.events.emit(event);
+    }
+  }
+
+  private async acceptDueDeals(now: Date): Promise<void> {
+    const due = await this.prisma.deal.findMany({
+      where: { status: DealStatus.PROPOSED, acceptBy: { lte: now } },
+    });
+
+    for (const deal of due) {
+      const accepted = await this.prisma.$transaction(async (tx) => {
+        const claimed = await tx.deal.updateMany({
+          where: { id: deal.id, status: DealStatus.PROPOSED },
+          data: { status: DealStatus.ACCEPTED },
+        });
+        if (claimed.count !== 1) return false;
+
+        if (deal.cargoId != null) {
+          await tx.cargo.updateMany({
+            where: { id: deal.cargoId },
+            data: { status: CargoStatus.CLOSED },
+          });
+        } else if (deal.shipId != null) {
+          await tx.ship.updateMany({
+            where: { id: deal.shipId },
+            data: { status: ShipStatus.CLOSED },
+          });
+        }
+        return true;
+      });
+
+      if (!accepted) continue;
+
+      const event: DealUpdatedEvent = {
+        type: 'deal.updated',
+        auctionId: deal.auctionId,
+        dealId: deal.id,
+        status: DealStatus.ACCEPTED,
+      };
+      this.events.emit(event);
+    }
+  }
+}
