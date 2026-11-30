@@ -143,7 +143,7 @@ export class AuctionsService {
     return {
       bidderId: winningBid.bidderId,
       username: winningBid.bidder.username,
-      price: winningBid.price.toString(),
+      price: winningBid.price.toFixed(2),
     };
   }
 }

@@ -262,25 +262,43 @@ describe('Auctions (e2e)', () => {
       );
     });
 
-    it('exposes winner publicly after close with price', async () => {
+    it('exposes winner publicly after close with a two-decimal price while keeping bids private', async () => {
       const bid = await prisma.bid.create({
-        data: { auctionId, bidderId, price: '88.50' },
+        data: { auctionId, bidderId, price: '100.00', note: 'winning bid' },
       });
       await prisma.auction.update({
         where: { id: auctionId },
         data: { status: 'CLOSED', winnerBidId: bid.id },
       });
 
-      const res = await request(app.getHttpServer()).get(
+      const publicView = await request(app.getHttpServer()).get(
         `/auctions/${auctionId}`,
       );
-      expect(res.body.status).toBe('CLOSED');
-      expect(res.body.winner).toMatchObject({
+      expect(publicView.body.status).toBe('CLOSED');
+      expect(publicView.body.winner).toMatchObject({
         bidderId,
         username: 'auctionstranger',
-        price: '88.5',
+        price: '100.00',
       });
-      expect(res.body).not.toHaveProperty('bids');
+      expect(publicView.body).not.toHaveProperty('bids');
+      expect(publicView.body).not.toHaveProperty('ownBid');
+
+      const bidderView = await strangerAgent.get(`/auctions/${auctionId}`);
+      expect(bidderView.body.winner.price).toBe('100.00');
+      expect(bidderView.body.ownBid).toMatchObject({
+        bidderId,
+        price: '100.00',
+        note: 'winning bid',
+      });
+      expect(bidderView.body).not.toHaveProperty('bids');
+
+      const ownerView = await cargoOwnerAgent.get(`/auctions/${auctionId}`);
+      expect(ownerView.body.bids).toHaveLength(1);
+      expect(ownerView.body.bids[0]).toMatchObject({
+        bidderId,
+        price: '100.00',
+      });
+      expect(ownerView.body).not.toHaveProperty('ownBid');
     });
 
     it('keeps bid amounts private while OPEN: ownBid only for the bidder, bids only for the owner', async () => {

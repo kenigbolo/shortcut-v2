@@ -23,7 +23,10 @@ export class AuctionsController {
   @Public()
   @UseGuards(OptionalJwtAuthGuard)
   @Get(':id')
-  summary(@Param('id') id: string, @CurrentUser() user: any) {
+  summary(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: string },
+  ) {
     return this.auctions.summary(
       id,
       user ? { id: user.id, role: user.role } : undefined,
