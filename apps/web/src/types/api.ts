@@ -144,6 +144,8 @@ export interface Cargo {
   createdAt: string
   updatedAt: string
   owner?: ListingOwner
+  /** Auction for this listing; null for legacy listings without one. */
+  auction: AuctionSummary | null
 }
 
 export interface Ship {
@@ -163,6 +165,8 @@ export interface Ship {
   createdAt: string
   updatedAt: string
   owner?: ListingOwner
+  /** Auction for this listing; null for legacy listings without one. */
+  auction: AuctionSummary | null
 }
 
 /** Decimals and dates travel as strings; class-validator expects decimal strings. */
@@ -187,6 +191,107 @@ export interface CreateShipPayload {
   departureDate: string
   availableSpace: string
   price?: string
+}
+
+/* ------------------------------------------------------------------ */
+/* Bidding: auctions, bids, deals                                      */
+/* ------------------------------------------------------------------ */
+
+export type AuctionStatus = 'OPEN' | 'CLOSED' | 'CANCELLED'
+export type BidStatus = 'ACTIVE' | 'WITHDRAWN' | 'EXPIRED'
+export type DealStatus = 'PROPOSED' | 'ACCEPTED' | 'COMPLETED' | 'CANCELLED'
+
+/** Which listing kind an auction/bid/deal sits on. */
+export type ListingKind = 'cargo' | 'ship'
+
+/** Winner of a closed auction; only non-null after close. `price` is a string. */
+export interface AuctionWinner {
+  bidderId: string
+  username: string
+  price: string
+}
+
+/**
+ * Auction view. `endsAt` is an ISO string. Public summaries omit `bids`/`ownBid`;
+ * `bids` is only present for the listing owner, `ownBid` only for the caller's own bid.
+ */
+export interface AuctionSummary {
+  id: string
+  status: AuctionStatus
+  endsAt: string
+  bidCount: number
+  winner: AuctionWinner | null
+  /** Only included for the listing owner. */
+  bids?: BidView[]
+  /** Only included when the viewer has a bid on this auction. */
+  ownBid?: BidView | null
+}
+
+/** Privacy-safe view of a bid. `price` is a string; `createdAt` is ISO. */
+export interface BidView {
+  id: string
+  bidderId: string
+  price: string
+  note: string | null
+  status: BidStatus
+  createdAt: string
+}
+
+/** Summary of the listing a bid sits on. */
+export interface BidListingSummary {
+  id: string
+  kind: ListingKind
+  from: string | null
+  to: string | null
+  /** ISO 8601 string. */
+  date: string
+}
+
+/** A bid in `GET /bids/mine`, with listing summary and deal info. */
+export interface BidMineItem extends BidView {
+  auctionId: string
+  listing: BidListingSummary
+  deal: { id: string; status: DealStatus } | null
+}
+
+/** Payload for `POST /auctions/:id/bids`. `price` is a positive decimal string. */
+export interface PlaceBidPayload {
+  price: string
+  note?: string
+}
+
+/** Payload for `PATCH /bids/:id`. */
+export interface UpdateBidPayload {
+  price?: string
+  note?: string
+}
+
+/** Summary of the listing a deal sits on. */
+export interface DealListingSummary {
+  id: string
+  kind: ListingKind
+  from: string | null
+  to: string | null
+  /** ISO 8601 string. */
+  date: string
+}
+
+/** Deal view: Prisma fields as strings/ISO dates plus `listing`. `price` is a string. */
+export interface DealView {
+  id: string
+  auctionId: string
+  cargoId: string | null
+  shipId: string | null
+  buyerId: string
+  sellerId: string
+  price: string
+  status: DealStatus
+  rejectReason: string | null
+  acceptBy: string
+  completedAt: string | null
+  createdAt: string
+  updatedAt: string
+  listing: DealListingSummary
 }
 
 /** Nulls are accepted so owners can clear optional fields on PATCH. */

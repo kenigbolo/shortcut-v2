@@ -1,13 +1,18 @@
 import axios, { isAxiosError, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type {
+  AuctionSummary,
   AuthUser,
+  BidMineItem,
+  BidView,
   Cargo,
   CargoFilters,
   CreateCargoPayload,
   CreateShipPayload,
+  DealView,
   ListingResponse,
   LoginPayload,
   Me,
+  PlaceBidPayload,
   Port,
   PortsQuery,
   ProfilePatch,
@@ -15,6 +20,7 @@ import type {
   RegisterPayload,
   Ship,
   ShipFilters,
+  UpdateBidPayload,
   UpdateCargoPayload,
   UpdateShipPayload,
 } from '@/types/api'
@@ -149,6 +155,42 @@ export const cargosApi = {
   update: (id: string, patch: UpdateCargoPayload) =>
     api.patch<Cargo>(`/cargos/${encodeURIComponent(id)}`, patch),
   cancel: (id: string) => api.delete<Cargo>(`/cargos/${encodeURIComponent(id)}`),
+}
+
+export const auctionsApi = {
+  /** Auction summary; `bids`/`ownBid` included per viewer permissions. */
+  get: (id: string) => api.get<AuctionSummary>(`/auctions/${encodeURIComponent(id)}`),
+  /** SSE stream URL; uses the same base URL as the axios instance. */
+  eventsUrl: (id: string) =>
+    `${api.defaults.baseURL ?? baseURL}/auctions/${encodeURIComponent(id)}/events`,
+}
+
+export const bidsApi = {
+  /** Place or replace own bid on an auction. `POST /auctions/:id/bids`. */
+  place: (auctionId: string, payload: PlaceBidPayload) =>
+    api.post<BidView>(`/auctions/${encodeURIComponent(auctionId)}/bids`, payload),
+  /** Edit own bid. `PATCH /bids/:id`. */
+  update: (id: string, patch: UpdateBidPayload) =>
+    api.patch<BidView>(`/bids/${encodeURIComponent(id)}`, patch),
+  /** Withdraw own bid. `DELETE /bids/:id`. */
+  withdraw: (id: string) => api.delete<BidView>(`/bids/${encodeURIComponent(id)}`),
+  /** The caller's own bids across both auction kinds. `GET /bids/mine`. */
+  mine: () => api.get<BidMineItem[]>('/bids/mine'),
+}
+
+export const dealsApi = {
+  /** The caller's deals. `GET /deals?participant=me`. */
+  list: () => api.get<DealView[]>('/deals', { params: { participant: 'me' } }),
+  /** One deal; 404 for non-participants. `GET /deals/:id`. */
+  get: (id: string) => api.get<DealView>(`/deals/${encodeURIComponent(id)}`),
+  /** Seller rejects a PROPOSED deal; `reason` required. `PATCH /deals/:id/reject`. */
+  reject: (id: string, reason: string) =>
+    api.patch<DealView>(`/deals/${encodeURIComponent(id)}/reject`, { reason }),
+  /** Either participant completes an ACCEPTED deal; sends no body. `PATCH /deals/:id/complete`. */
+  complete: (id: string) => api.patch<DealView>(`/deals/${encodeURIComponent(id)}/complete`),
+  /** Either participant cancels before COMPLETED; `reason` required. `PATCH /deals/:id/cancel`. */
+  cancel: (id: string, reason: string) =>
+    api.patch<DealView>(`/deals/${encodeURIComponent(id)}/cancel`, { reason }),
 }
 
 export const shipsApi = {

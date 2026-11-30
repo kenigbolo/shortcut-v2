@@ -37,6 +37,7 @@ const cargo: Cargo = {
   description: null,
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-20T10:00:00.000Z',
+  auction: null,
 }
 
 const ports: Port[] = [

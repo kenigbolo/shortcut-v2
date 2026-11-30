@@ -18,6 +18,7 @@ const cargo: Cargo = {
   description: null,
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-20T10:00:00.000Z',
+  auction: null,
 }
 
 const ship: Ship = {
@@ -35,6 +36,7 @@ const ship: Ship = {
   status: 'CLOSED',
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-20T10:00:00.000Z',
+  auction: null,
 }
 
 async function render(type: 'cargo' | 'ship', listing: Cargo | Ship) {

@@ -33,6 +33,7 @@ const ship: Ship = {
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-21T10:00:00.000Z',
   owner: { id: 'user-1', username: 'ada' },
+  auction: null,
 }
 
 function user(id: string): Me {

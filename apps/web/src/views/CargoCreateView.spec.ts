@@ -41,6 +41,7 @@ const created: Cargo = {
   description: 'Steel coils.',
   createdAt: '2026-11-29T10:00:00.000Z',
   updatedAt: '2026-11-29T10:00:00.000Z',
+  auction: null,
 }
 
 function response<T>(data: T): AxiosResponse<T> {
