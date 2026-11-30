@@ -1,8 +1,16 @@
-# Shortcut v2 — M1 Marketplace Core
+# Shortcut v2 — M2 Bidding
 
 Short-sea freight matching: cargo owners, ship owners and brokers share one market with transparent utilization and CO₂ scores.
 
-This repository is at the **M1 marketplace core** milestone: M0's auth, profiles and ports plus cargo and ship-capacity listings. Owners create, edit, view and cancel listings; everyone can browse and filter them; owners manage their own listings from `/my-listings`. Detail pages show a static **“Score pending”** placeholder. Bidding, messaging and optimizer scoring are deferred (M2–M4), as are broker-posted listings, payments and document upload.
+This repository is at the **M2 bidding** milestone: on top of M0's auth, profiles and ports and M1's cargo and ship-capacity listings, owners and counter-parties can run a two-sided reverse auction and turn the winning bid into a deal. Owners create, edit, view and cancel listings; everyone can browse and filter them; owners manage their own listings from `/my-listings` (now with **My bids** and **Deals** tabs). Detail pages show a live auction panel. Messaging and optimizer scoring are deferred (M3–M4), as are broker-posted listings, payments and document upload.
+
+## M2 bidding
+
+- Every cargo and ship listing has an auction. Ship owners bid on cargo and cargo owners bid on ship capacity — only the opposite role may bid, and never on one's own listing. Before `endsAt` (arrival date for cargo, departure date for ships) a bidder can place, replace or withdraw their single bid. Amounts are sealed: other viewers see only a bid count; the winner and price are revealed at close.
+- At `endsAt` the lowest `ACTIVE` bid wins (ties broken by earliest bid). A deal is created as `PROPOSED` with a **48-hour seller rejection window**: if the listing owner rejects with a reason, the deal becomes `CANCELLED`, that auction is cancelled, its bids expire and a fresh **7-day** auction opens for the same listing; if the owner stays silent, the deal auto-accepts (`ACCEPTED`). Either participant may then mark an accepted deal `COMPLETED` or cancel it before completion (`CANCELLED`); only rejection during `PROPOSED` reopens bidding. An auction with no active bids closes without a deal.
+- Deal states are `PROPOSED` → `ACCEPTED` → `COMPLETED`, with `CANCELLED` for rejection or cancellation. Listings stay `OPEN` while an auction is open and while a deal is `PROPOSED`, then become `CLOSED` on acceptance.
+- `GET /auctions/:id/events` streams SSE events (`bid.count`, `auction.closed`, `deal.updated`) so detail pages and the workspace update live without refreshing; private amounts are refetched over REST. Other new endpoints: `GET /auctions/:id`, `POST /auctions/:id/bids`, `PATCH`/`DELETE /bids/:id`, `GET /bids/mine`, `GET /deals?participant=me`, `GET /deals/:id` and `PATCH /deals/:id/{reject,complete,cancel}`.
+- An idempotent in-process timer closes due auctions and auto-accepts due deals every `CLOSE_INTERVAL_MS` milliseconds (default `30000`, i.e. 30 seconds; configure it in `.env`). It is disabled when `NODE_ENV=test`, and every transition is derived from stored deadlines so a late tick safely catches up. No Redis, queue or extra worker process is required.
 
 ## Stack
 
@@ -12,10 +20,10 @@ This repository is at the **M1 marketplace core** milestone: M0's auth, profiles
 
 ## M1 API
 
-This README and [`docs/superpowers/specs/2026-11-16-shortcut-v2-m1-marketplace-design.md`](docs/superpowers/specs/2026-11-16-shortcut-v2-m1-marketplace-design.md) are the API documentation; there is no Swagger/OpenAPI in M1.
+This README and [`docs/superpowers/specs/2026-11-29-shortcut-v2-m2-bidding-design.md`](docs/superpowers/specs/2026-11-29-shortcut-v2-m2-bidding-design.md) (which supersedes the [M1 design](docs/superpowers/specs/2026-11-16-shortcut-v2-m1-marketplace-design.md)) are the API documentation; there is no Swagger/OpenAPI in M2.
 
 - `GET /cargos` and `GET /ships` — public, paginated (`{ data, total, page, limit }`). Filters: `presentPort`, `destinationPort`, `type`, date range (`fromDate`/`toDate`), `status` (default `OPEN`), plus `minWeight`/`maxWeight` for cargos and `minSpace`/`maxSpace` for ships. `owner=me` returns the caller's listings and requires auth.
-- `GET /cargos/:id` and `GET /ships/:id` — public detail (includes `ownerId` so the UI can detect the owner).
+- `GET /cargos/:id` and `GET /ships/:id` — public detail (includes `ownerId` so the UI can detect the owner, plus an additive `auction: { id, status, endsAt, bidCount }` summary used by the live panel).
 - `POST /cargos` (CARGO_OWNER) and `POST /ships` (SHIP_OWNER), plus `PATCH /:id` and `DELETE /:id` on both resources — authenticated, role-gated and owner-only. `DELETE` soft-cancels (`status=CANCELLED`) and is idempotent.
 - Public browse only exposes `OPEN` listings; `CLOSED`/`CANCELLED` listings return 404 to anyone except their owner or an admin. Use `owner=me` to see your own non-OPEN listings.
 - `GET /ports` — public port list (bare array, pagination supported; M0-compatible).
@@ -23,10 +31,10 @@ This README and [`docs/superpowers/specs/2026-11-16-shortcut-v2-m1-marketplace-d
 ## Web routes
 
 - `/cargos`, `/ships` — browse with filter bar and pagination
-- `/cargos/:id`, `/ships/:id` — detail with “Score pending” placeholder
+- `/cargos/:id`, `/ships/:id` — detail with a live auction panel (countdown, bid count, bid form/editor, SSE activity feed)
 - `/cargos/new`, `/ships/new` — role-gated create forms
 - `/cargos/:id/edit`, `/ships/:id/edit` — owner-only edit
-- `/my-listings` — signed-in owner's cargos and ships
+- `/my-listings` — signed-in owner's cargos and ships, plus **My bids** and **Deals** tabs with reject/complete/cancel actions
 - M0 routes remain: `/`, `/ports`, `/profile`, `/u/:id`, `/login`, `/register`
 
 ## Quick start — local dev
@@ -80,15 +88,15 @@ Log in as either user and visit `/my-listings` to manage their three listings.
 ## Tests
 
 ```bash
-npm test                              # all workspace unit suites (8 API + 215 web)
-npm run test --workspace apps/api     # unit (8) — requires a live Postgres *_test DB + JWT env vars
-npm run test:e2e --workspace apps/api # e2e (148) — same env; picks up cargo/ship specs automatically
-npm run test --workspace apps/web     # unit (215)
+npm test                              # all workspace unit suites (10 API + 254 web)
+npm run test --workspace apps/api     # unit (10) — requires a live Postgres *_test DB + JWT env vars
+npm run test:e2e --workspace apps/api # e2e (209) — same env; covers M0–M2 specs
+npm run test --workspace apps/web     # unit (254)
 npm run build --workspace apps/web    # type-check + production build
-cd apps/web && npm run test:e2e       # 2 Playwright smoke specs, needs a running stack
+cd apps/web && npm run test:e2e       # 3 Playwright smoke specs, needs a running stack
 ```
 
-CI runs API build/unit/e2e and web unit/build on every push or PR. The smoke job starts the Compose stack and runs every spec in `apps/web/e2e/` (currently the generic smoke and cargo smoke).
+CI runs API build/unit/e2e and web unit/build on every push or PR. The smoke job starts the Compose stack and runs every spec in `apps/web/e2e/` (generic, cargo and bidding smoke).
 
 ## Environment
 
