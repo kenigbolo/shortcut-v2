@@ -431,6 +431,125 @@ describe('AuctionTransitionsService (e2e)', () => {
     sub.unsubscribe();
   });
 
+  it('isolates a malformed due auction so other auctions and due deals still transition', async () => {
+    const sellerId = await createUser(Role.CARGO_OWNER);
+    const buyerId = await createUser(Role.SHIP_OWNER);
+
+    // Poison row first: no listing at all, but an ACTIVE bid forces the
+    // transition to throw on the missing seller instead of cancelling it.
+    const poison = await prisma.auction.create({
+      data: {
+        cargoId: null,
+        shipId: null,
+        endsAt: new Date(NOW.getTime() - HOUR_MS),
+      },
+    });
+    await createBid(poison.id, buyerId, '90.00');
+
+    const validCargoId = await createCargo(sellerId);
+    const valid = await prisma.auction.create({
+      data: {
+        cargoId: validCargoId,
+        endsAt: new Date(NOW.getTime() - HOUR_MS),
+      },
+    });
+    const validBidId = await createBid(valid.id, buyerId, '100.00');
+
+    // A separate deal already past its 48h acceptance deadline.
+    const dealCargoId = await createCargo(sellerId);
+    const dealAuction = await prisma.auction.create({
+      data: {
+        cargoId: dealCargoId,
+        endsAt: new Date(NOW.getTime() + HOUR_MS),
+      },
+    });
+    const dueDeal = await prisma.deal.create({
+      data: {
+        auctionId: dealAuction.id,
+        cargoId: dealCargoId,
+        buyerId,
+        sellerId,
+        price: '75.00',
+        status: 'PROPOSED',
+        acceptBy: new Date(NOW.getTime() - HOUR_MS),
+      },
+    });
+
+    const validEvents: AuctionEvent[] = [];
+    const poisonEvents: AuctionEvent[] = [];
+    const dealEvents: AuctionEvent[] = [];
+    const subValid = events
+      .stream(valid.id)
+      .subscribe((message) => validEvents.push(message.data as AuctionEvent));
+    const subPoison = events
+      .stream(poison.id)
+      .subscribe((message) => poisonEvents.push(message.data as AuctionEvent));
+    const subDeal = events
+      .stream(dealAuction.id)
+      .subscribe((message) => dealEvents.push(message.data as AuctionEvent));
+
+    await transitions.processDue(NOW);
+
+    // The valid auction still closed with the right winner.
+    const closed = await prisma.auction.findUnique({ where: { id: valid.id } });
+    expect(closed?.status).toBe('CLOSED');
+    expect(closed?.winnerBidId).toBe(validBidId);
+    const proposed = await prisma.deal.findUnique({
+      where: { auctionId: valid.id },
+    });
+    expect(proposed).toMatchObject({
+      status: 'PROPOSED',
+      buyerId,
+      sellerId,
+      cargoId: validCargoId,
+      acceptBy: new Date('2026-06-03T12:00:00.000Z'),
+    });
+
+    // The due deal was still auto-accepted, closing its listing.
+    expect(
+      (await prisma.deal.findUnique({ where: { id: dueDeal.id } }))?.status,
+    ).toBe('ACCEPTED');
+    expect(
+      (await prisma.cargo.findUnique({ where: { id: dealCargoId } }))?.status,
+    ).toBe('CLOSED');
+
+    // The malformed row remains due and blocked, but emitted nothing.
+    expect(
+      (await prisma.auction.findUnique({ where: { id: poison.id } }))?.status,
+    ).toBe('OPEN');
+    expect(await prisma.deal.count({ where: { auctionId: poison.id } })).toBe(
+      0,
+    );
+    expect(poisonEvents).toEqual([]);
+    expect(validEvents).toHaveLength(2);
+    expect(dealEvents).toHaveLength(1);
+
+    const beforeRepeat = {
+      valid: [...validEvents],
+      poison: [...poisonEvents],
+      deal: [...dealEvents],
+    };
+
+    await transitions.processDue(NOW); // idempotent with the poison row still present
+
+    expect(
+      (await prisma.auction.findUnique({ where: { id: poison.id } }))?.status,
+    ).toBe('OPEN');
+    expect(await prisma.deal.count()).toBe(2); // proposed + accepted, no duplicates
+    expect(await prisma.deal.count({ where: { auctionId: poison.id } })).toBe(
+      0,
+    );
+    expect({
+      valid: validEvents,
+      poison: poisonEvents,
+      deal: dealEvents,
+    }).toEqual(beforeRepeat);
+
+    subValid.unsubscribe();
+    subPoison.unsubscribe();
+    subDeal.unsubscribe();
+  });
+
   it('runScheduledTransitions returns immediately in test env', async () => {
     const sellerId = await createUser(Role.CARGO_OWNER);
     const buyerId = await createUser(Role.SHIP_OWNER);
