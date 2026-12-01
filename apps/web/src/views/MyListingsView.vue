@@ -232,7 +232,10 @@ async function withdrawBid(id: string): Promise<void> {
 async function rejectDeal(id: string): Promise<void> {
   const reason = window.prompt('Reason for rejecting this deal?')
   if (reason === null) return
-  if (!reason.trim()) return
+  if (!reason.trim()) {
+    actionError.value = 'A reason is required to reject a deal.'
+    return
+  }
   actionError.value = null
   actionPendingId.value = id
   const updated = await dealStore.reject(id, reason.trim())
@@ -255,7 +258,10 @@ async function completeDeal(id: string): Promise<void> {
 async function cancelDeal(id: string): Promise<void> {
   const reason = window.prompt('Reason for cancelling this deal?')
   if (reason === null) return
-  if (!reason.trim()) return
+  if (!reason.trim()) {
+    actionError.value = 'A reason is required to cancel a deal.'
+    return
+  }
   actionError.value = null
   actionPendingId.value = id
   const updated = await dealStore.cancel(id, reason.trim())
@@ -309,7 +315,7 @@ onUnmounted(() => {
     <div
       class="mt-8 inline-flex max-w-full overflow-x-auto rounded-xl border border-hairline bg-surface-soft p-1"
       role="tablist"
-      aria-label="Listing type"
+      aria-label="Workspace sections"
     >
       <button
         id="my-listings-cargo-tab"
@@ -679,7 +685,7 @@ onUnmounted(() => {
                 <p class="mt-1 font-mono text-sm font-semibold tabular-nums text-body">
                   {{ deal.price }}
                 </p>
-                <p class="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
+                <p v-if="deal.status === 'PROPOSED'" class="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
                   <span class="font-semibold text-body">Accept by</span>
                   <time :datetime="deal.acceptBy" class="font-mono tabular-nums">
                     {{ acceptCountdown(deal.acceptBy) }}
