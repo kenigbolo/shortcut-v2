@@ -45,7 +45,8 @@ const canBid = computed(
     Boolean(auth.user) &&
     !isOwner.value &&
     auth.user?.role === oppositeRole.value &&
-    isOpen.value,
+    isOpen.value &&
+    remainingMs.value > 0,
 )
 
 /** The caller's own active bid, from the summary or `mine`. */
@@ -149,7 +150,7 @@ async function placeBid(): Promise<void> {
     const note = bidNote.value.trim()
     const result = await bidStore.place(auction.value.id ?? targetId.value, {
       price,
-      note: note || undefined,
+      note,
     })
     if (result) {
       bidPrice.value = ''
@@ -181,7 +182,7 @@ async function saveEdit(): Promise<void> {
   editSubmitting.value = true
   try {
     const note = editNote.value.trim()
-    const result = await bidStore.update(ownBid.value.id, { price, note: note || undefined })
+    const result = await bidStore.update(ownBid.value.id, { price, note })
     if (result) {
       editing.value = false
       await refresh()
@@ -206,6 +207,7 @@ function onVisibilityChange(): void {
 }
 
 onMounted(() => {
+  auctionStore.clearCurrent()
   void auctionStore.fetch(targetId.value)
   try {
     auctionStore.subscribe(targetId.value)
@@ -220,12 +222,13 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  auctionStore.unsubscribe()
+  auctionStore.clearCurrent()
   document.removeEventListener('visibilitychange', onVisibilityChange)
   if (tickTimer !== null) {
     clearInterval(tickTimer)
     tickTimer = null
   }
-  auctionStore.unsubscribe()
 })
 </script>
 
