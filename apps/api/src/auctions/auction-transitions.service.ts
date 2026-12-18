@@ -49,6 +49,8 @@ export class AuctionTransitionsService {
     for (const auction of due) {
       try {
         const emitted = await this.prisma.$transaction(async (tx) => {
+          // Serialize with bid mutations (place/update/withdraw) on this auction.
+          await tx.$queryRaw`SELECT id FROM "Auction" WHERE id = ${auction.id} FOR UPDATE`;
           const winner = await tx.bid.findFirst({
             where: { auctionId: auction.id, status: BidStatus.ACTIVE },
             orderBy: [{ price: 'asc' }, { createdAt: 'asc' }],
@@ -150,17 +152,31 @@ export class AuctionTransitionsService {
           });
           if (claimed.count !== 1) return false;
 
+          let listingClosed = false;
           if (deal.cargoId != null) {
-            await tx.cargo.updateMany({
-              where: { id: deal.cargoId },
+            const updated = await tx.cargo.updateMany({
+              where: { id: deal.cargoId, status: CargoStatus.OPEN },
               data: { status: CargoStatus.CLOSED },
             });
+            listingClosed = updated.count === 1;
           } else if (deal.shipId != null) {
-            await tx.ship.updateMany({
-              where: { id: deal.shipId },
-              data: { status: ShipStatus.CLOSED },
+            const updated = await tx.ship.updateMany({
+              where: { id: deal.shipId, status: ShipStatus.OPEN },
+              data: { status: CargoStatus.CLOSED },
             });
+            listingClosed = updated.count === 1;
           }
+
+          // Owner may have cancelled the listing while this deal was due.
+          // Do not resurrect a cancelled listing or leave an accepted deal behind.
+          if (!listingClosed) {
+            await tx.deal.updateMany({
+              where: { id: deal.id, status: DealStatus.ACCEPTED },
+              data: { status: DealStatus.CANCELLED },
+            });
+            return false;
+          }
+
           return true;
         });
 

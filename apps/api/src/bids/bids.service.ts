@@ -61,28 +61,32 @@ export class BidsService {
     auctionId: string,
     dto: PlaceBidDto,
   ): Promise<BidView> {
-    const auction = await this.prisma.auction.findUnique({
-      where: { id: auctionId },
-      include: LISTING_INCLUDE,
-    });
-    if (!auction) throw new NotFoundException('Auction not found');
-    this.assertBiddable(auction);
-    this.assertBidder(auction, actor);
+    const bid = await this.prisma.$transaction(async (tx) => {
+      // Serialize with auction close so a bid cannot slip into a closed auction.
+      await tx.$queryRaw`SELECT id FROM "Auction" WHERE id = ${auctionId} FOR UPDATE`;
+      const auction = await tx.auction.findUnique({
+        where: { id: auctionId },
+        include: LISTING_INCLUDE,
+      });
+      if (!auction) throw new NotFoundException('Auction not found');
+      this.assertBiddable(auction);
+      this.assertBidder(auction, actor);
 
-    const bid = await this.prisma.bid.upsert({
-      where: { auctionId_bidderId: { auctionId, bidderId: actor.id } },
-      create: {
-        auctionId,
-        bidderId: actor.id,
-        price: dto.price,
-        note: dto.note ?? null,
-        status: BidStatus.ACTIVE,
-      },
-      update: {
-        price: dto.price,
-        note: dto.note ?? null,
-        status: BidStatus.ACTIVE,
-      },
+      return tx.bid.upsert({
+        where: { auctionId_bidderId: { auctionId, bidderId: actor.id } },
+        create: {
+          auctionId,
+          bidderId: actor.id,
+          price: dto.price,
+          note: dto.note ?? null,
+          status: BidStatus.ACTIVE,
+        },
+        update: {
+          price: dto.price,
+          note: dto.note ?? null,
+          status: BidStatus.ACTIVE,
+        },
+      });
     });
 
     await this.emitCount(auctionId);
@@ -95,36 +99,81 @@ export class BidsService {
     bidId: string,
     dto: UpdateBidDto,
   ): Promise<BidView> {
-    const bid = await this.findOwnOpenBid(actor, bidId);
-
-    if (dto.price == null && dto.note == null) {
+    const hasPrice = dto.price !== undefined && dto.price !== null;
+    const hasNote = dto.note !== undefined;
+    if (!hasPrice && !hasNote) {
       throw new BadRequestException('No bid fields to update');
     }
+    if (dto.price === null) {
+      throw new BadRequestException('Price cannot be null');
+    }
 
-    const data: Prisma.BidUpdateInput = {};
-    if (dto.price != null) data.price = dto.price;
-    if (dto.note != null) data.note = dto.note;
+    const bid = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.bid.findUnique({
+        where: { id: bidId },
+        include: { auction: { include: LISTING_INCLUDE } },
+      });
+      if (!existing) throw new NotFoundException('Bid not found');
+      if (existing.bidderId !== actor.id) {
+        throw new ForbiddenException('Only the bidder can modify this bid');
+      }
 
-    const updated = await this.prisma.bid.update({
-      where: { id: bid.id },
-      data,
+      await tx.$queryRaw`SELECT id FROM "Auction" WHERE id = ${existing.auctionId} FOR UPDATE`;
+      const auction = await tx.auction.findUnique({
+        where: { id: existing.auctionId },
+        include: LISTING_INCLUDE,
+      });
+      if (!auction) throw new NotFoundException('Auction not found');
+      this.assertBiddable(auction);
+      if (existing.status !== BidStatus.ACTIVE) {
+        throw new BadRequestException('Only active bids can be updated');
+      }
+
+      const data: Prisma.BidUpdateInput = {};
+      if (dto.price !== undefined && dto.price !== null) data.price = dto.price;
+      if (dto.note !== undefined) data.note = dto.note;
+
+      return tx.bid.update({
+        where: { id: existing.id },
+        data,
+      });
     });
 
     await this.emitCount(bid.auctionId);
-    return toBidView(updated);
+    return toBidView(bid);
   }
 
   /** Withdraw own bid; auction must still be open. */
   async withdraw(actor: BidActor, bidId: string): Promise<BidView> {
-    const bid = await this.findOwnOpenBid(actor, bidId);
+    const bid = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.bid.findUnique({
+        where: { id: bidId },
+        include: { auction: { include: LISTING_INCLUDE } },
+      });
+      if (!existing) throw new NotFoundException('Bid not found');
+      if (existing.bidderId !== actor.id) {
+        throw new ForbiddenException('Only the bidder can modify this bid');
+      }
 
-    const updated = await this.prisma.bid.update({
-      where: { id: bid.id },
-      data: { status: BidStatus.WITHDRAWN },
+      await tx.$queryRaw`SELECT id FROM "Auction" WHERE id = ${existing.auctionId} FOR UPDATE`;
+      const auction = await tx.auction.findUnique({
+        where: { id: existing.auctionId },
+        include: LISTING_INCLUDE,
+      });
+      if (!auction) throw new NotFoundException('Auction not found');
+      this.assertBiddable(auction);
+      if (existing.status !== BidStatus.ACTIVE) {
+        throw new BadRequestException('Only active bids can be withdrawn');
+      }
+
+      return tx.bid.update({
+        where: { id: existing.id },
+        data: { status: BidStatus.WITHDRAWN },
+      });
     });
 
     await this.emitCount(bid.auctionId);
-    return toBidView(updated);
+    return toBidView(bid);
   }
 
   /** The caller's own bids across both auction kinds, newest first. */
@@ -167,21 +216,6 @@ export class BidsService {
     });
   }
 
-  private async findOwnOpenBid(
-    actor: BidActor,
-    bidId: string,
-  ): Promise<Bid & { auction: AuctionWithListing }> {
-    const bid = await this.prisma.bid.findUnique({
-      where: { id: bidId },
-      include: { auction: { include: LISTING_INCLUDE } },
-    });
-    if (!bid) throw new NotFoundException('Bid not found');
-    if (bid.bidderId !== actor.id) {
-      throw new ForbiddenException('Only the bidder can modify this bid');
-    }
-    this.assertBiddable(bid.auction);
-    return bid;
-  }
 
   /** Auction must be OPEN and not past its end. */
   private assertBiddable(auction: Pick<Auction, 'status' | 'endsAt'>): void {

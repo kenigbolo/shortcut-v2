@@ -550,6 +550,40 @@ describe('AuctionTransitionsService (e2e)', () => {
     subDeal.unsubscribe();
   });
 
+  it('does not auto-accept a due deal when the listing is already cancelled', async () => {
+    const sellerId = await createUser(Role.CARGO_OWNER);
+    const buyerId = await createUser(Role.SHIP_OWNER);
+    const cargoId = await createCargo(sellerId);
+
+    const auction = await prisma.auction.create({
+      data: { cargoId, endsAt: new Date(NOW.getTime() - HOUR_MS), status: 'CLOSED' },
+    });
+    const bidId = await createBid(auction.id, buyerId, '100.00');
+    const deal = await prisma.deal.create({
+      data: {
+        auctionId: auction.id,
+        cargoId,
+        buyerId,
+        sellerId,
+        status: 'PROPOSED',
+        acceptBy: new Date(NOW.getTime() - 1),
+        price: '100.00',
+      },
+    });
+    // Simulate owner cancellation racing with auto-accept.
+    await prisma.cargo.update({
+      where: { id: cargoId },
+      data: { status: CargoStatus.CANCELLED },
+    });
+
+    await transitions.processDue(NOW);
+
+    const storedDeal = await prisma.deal.findUnique({ where: { id: deal.id } });
+    const storedCargo = await prisma.cargo.findUnique({ where: { id: cargoId } });
+    expect(storedCargo?.status).toBe(CargoStatus.CANCELLED);
+    expect(storedDeal?.status).toBe('CANCELLED');
+  });
+
   it('runScheduledTransitions returns immediately in test env', async () => {
     const sellerId = await createUser(Role.CARGO_OWNER);
     const buyerId = await createUser(Role.SHIP_OWNER);

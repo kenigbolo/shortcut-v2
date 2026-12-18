@@ -26,7 +26,7 @@ const bidStore = useBidStore()
 const auth = useAuthStore()
 
 /** Id used for `GET /auctions/:id`, SSE and refetch. */
-const targetId = computed(() => props.auctionId ?? props.listingId)
+const targetId = computed(() => props.auctionId ?? '')
 
 const auction = computed(() => auctionStore.current)
 
@@ -137,6 +137,7 @@ const editSubmitting = ref(false)
 const canManageOwnBid = computed(() => ownBid.value !== null && canBid.value)
 
 async function refresh(): Promise<void> {
+  if (!targetId.value) return
   await auctionStore.fetch(targetId.value)
   await bidStore.fetchMine()
 }
@@ -201,18 +202,20 @@ async function withdrawOwnBid(): Promise<void> {
 /* ------------------------------ lifecycle ------------------------------- */
 
 function onVisibilityChange(): void {
-  if (document.visibilityState === 'visible') {
+  if (document.visibilityState === 'visible' && targetId.value) {
     void auctionStore.fetch(targetId.value)
   }
 }
 
 onMounted(() => {
   auctionStore.clearCurrent()
-  void auctionStore.fetch(targetId.value)
-  try {
-    auctionStore.subscribe(targetId.value)
-  } catch {
-    // SSE is best-effort; REST keeps the panel correct.
+  if (targetId.value) {
+    void auctionStore.fetch(targetId.value)
+    try {
+      auctionStore.subscribe(targetId.value)
+    } catch {
+      // SSE is best-effort; REST keeps the panel correct.
+    }
   }
   void bidStore.fetchMine()
   document.addEventListener('visibilitychange', onVisibilityChange)

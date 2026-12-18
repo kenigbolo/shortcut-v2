@@ -43,15 +43,16 @@ export const useBidStore = defineStore('bid', {
     },
 
     /**
-     * Place or replace own bid. Appends the created bid to `mine` on success;
-     * on a rejected promise `mine` is left unchanged.
+     * Place or replace own bid. Updates the matching item in `mine` (or appends
+     * a new one) on success; on a rejected promise `mine` is left unchanged.
      */
     async place(auctionId: string, payload: PlaceBidPayload): Promise<BidView | null> {
       this.loading = true
       this.error = null
       try {
         const { data } = await bidsApi.place(auctionId, payload)
-        this.mine = [...this.mine, data]
+        const exists = this.mine.some((item) => item.id === data.id)
+        this.mine = exists ? replaceBid(this.mine, data) : [...this.mine, data]
         this.current = data
         return data
       } catch (error) {

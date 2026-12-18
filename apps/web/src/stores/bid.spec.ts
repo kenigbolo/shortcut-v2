@@ -69,6 +69,19 @@ describe('useBidStore', () => {
     expect(store.mine[0]).toMatchObject({ id: 'b1', price: '12400.00', status: 'ACTIVE' })
   })
 
+  it('place replaces an existing bid instead of duplicating it', async () => {
+    const store = useBidStore()
+    store.mine = [mineItem]
+    const updated: BidView = { ...createdBid, price: '13000.00' }
+    vi.mocked(bidsApi.place).mockResolvedValueOnce(axiosResponse(updated))
+
+    const result = await store.place('a1', { price: '13000.00' })
+
+    expect(result).toEqual(updated)
+    expect(store.mine).toHaveLength(1)
+    expect(store.mine[0]?.price).toBe('13000.00')
+  })
+
   it('place leaves mine unchanged on a rejected promise', async () => {
     const store = useBidStore()
     store.mine = [mineItem]

@@ -120,7 +120,10 @@ export class AuctionsService {
     });
 
     await tx.deal.updateMany({
-      where: { ...listingFilter, status: DealStatus.PROPOSED },
+      where: {
+        ...listingFilter,
+        status: { in: [DealStatus.PROPOSED, DealStatus.ACCEPTED] },
+      },
       data: { status: DealStatus.CANCELLED },
     });
 

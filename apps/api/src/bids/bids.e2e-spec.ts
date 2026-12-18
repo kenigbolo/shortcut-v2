@@ -328,7 +328,6 @@ describe('Bids (e2e)', () => {
     it.each([
       ['an empty body', {}],
       ['price: null', { price: null }],
-      ['note: null', { note: null }],
     ])(
       'rejects PATCH with %s using 400 and leaves the bid unchanged',
       async (_label, patch) => {
@@ -363,6 +362,25 @@ describe('Bids (e2e)', () => {
         ).toBe(1);
       },
     );
+
+    it('clears note when PATCH sets note to null', async () => {
+      const { auctionId } = await createCargoAuction();
+      const placed = await shipAgent
+        .post(`/auctions/${auctionId}/bids`)
+        .send({ price: '100.00', note: 'original' });
+      expect(placed.status).toBe(201);
+
+      const res = await shipAgent
+        .patch(`/bids/${placed.body.id}`)
+        .send({ note: null });
+
+      expect(res.status).toBe(200);
+      expect(res.body.note).toBeNull();
+
+      const stored = await prisma.bid.findUnique({ where: { id: placed.body.id } });
+      expect(stored!.price.toFixed(2)).toBe('100.00');
+      expect(stored!.note).toBeNull();
+    });
 
     it('rejects a bid after endsAt with 400', async () => {
       const { auctionId } = await createCargoAuction();
@@ -407,6 +425,30 @@ describe('Bids (e2e)', () => {
         where: { id: placed.body.id },
       });
       expect(stored!.status).toBe('WITHDRAWN');
+    });
+
+    it('rejects updating or withdrawing a withdrawn bid with 400', async () => {
+      const { auctionId } = await createCargoAuction();
+      const placed = await shipAgent
+        .post(`/auctions/${auctionId}/bids`)
+        .send({ price: '100.00', note: 'keep' });
+      expect(placed.status).toBe(201);
+
+      const withdrawn = await shipAgent.delete(`/bids/${placed.body.id}`);
+      expect(withdrawn.status).toBe(200);
+
+      const patched = await shipAgent
+        .patch(`/bids/${placed.body.id}`)
+        .send({ price: '90.00' });
+      expect(patched.status).toBe(400);
+
+      const withdrawnAgain = await shipAgent.delete(`/bids/${placed.body.id}`);
+      expect(withdrawnAgain.status).toBe(400);
+
+      const stored = await prisma.bid.findUnique({ where: { id: placed.body.id } });
+      expect(stored!.status).toBe('WITHDRAWN');
+      expect(stored!.price.toFixed(2)).toBe('100.00');
+      expect(stored!.note).toBe('keep');
     });
 
     it('only the bidder can update or withdraw', async () => {
