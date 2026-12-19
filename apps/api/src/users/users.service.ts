@@ -14,18 +14,48 @@ function pickDefined(dto: any, fields: string[]): Record<string, any> {
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async ratingForUser(
+    userId: string,
+  ): Promise<{ average: number | null; count: number }> {
+    const agg = await this.prisma.rating.aggregate({
+      where: { rateeId: userId },
+      _avg: { score: true },
+      _count: { score: true },
+    });
+    const count = agg._count.score;
+    return {
+      average:
+        count === 0 ? null : Math.round((agg._avg.score ?? 0) * 10) / 10,
+      count,
+    };
+  }
+
   async getMe(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { cargoProfile: true, shipProfile: true, brokerProfile: true },
     });
     if (!user) return null;
-    const { passwordHash: _pw, refreshTokens: _rt, cargoProfile, shipProfile, brokerProfile, ...rest } = user as any;
+    const {
+      passwordHash: _pw,
+      refreshTokens: _rt,
+      cargoProfile,
+      shipProfile,
+      brokerProfile,
+      ...rest
+    } = user as any;
     let profile: any = null;
     if (user.role === Role.CARGO_OWNER) profile = cargoProfile;
     else if (user.role === Role.SHIP_OWNER) profile = shipProfile;
     else if (user.role === Role.BROKER) profile = brokerProfile;
-    return { ...rest, cargoProfile, shipProfile, brokerProfile, profile };
+    return {
+      ...rest,
+      cargoProfile,
+      shipProfile,
+      brokerProfile,
+      profile,
+      rating: await this.ratingForUser(userId),
+    };
   }
 
   async getPublic(id: string) {
@@ -46,7 +76,9 @@ export class UsersService {
           lastName: profile.lastName,
           country: profile.country ?? null,
           company: profile.company ?? null,
-          ...(user.role === Role.SHIP_OWNER ? { companyName: profile.companyName ?? null } : {}),
+          ...(user.role === Role.SHIP_OWNER
+            ? { companyName: profile.companyName ?? null }
+            : {}),
         }
       : null;
 
@@ -55,6 +87,7 @@ export class UsersService {
       role: user.role,
       verified: user.verified,
       profile: publicProfile,
+      rating: await this.ratingForUser(id),
     };
   }
 

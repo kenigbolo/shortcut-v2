@@ -243,4 +243,40 @@ describe('Deal ratings (e2e)', () => {
     expect(ok.status).toBe(201);
     expect(ok.body.myRating.comment).toBeNull();
   });
+
+  it('includes myRating and canRate on deal reads for participants', async () => {
+    const { dealId } = await createCompletedCargoDeal();
+    const before = await shipAgent.get(`/deals/${dealId}`);
+    expect(before.status).toBe(200);
+    expect(before.body.myRating).toBeNull();
+    expect(before.body.canRate).toBe(true);
+
+    await shipAgent.post(`/deals/${dealId}/ratings`).send({ score: 4 });
+
+    const after = await shipAgent.get(`/deals/${dealId}`);
+    expect(after.body.canRate).toBe(false);
+    expect(after.body.myRating).toMatchObject({ score: 4, comment: null });
+
+    const list = await shipAgent.get('/deals?participant=me');
+    const mine = list.body.find((d: any) => d.id === dealId);
+    expect(mine.myRating.score).toBe(4);
+    expect(mine.canRate).toBe(false);
+  });
+
+  it('exposes aggregate rating on public and own profile (no individual comments)', async () => {
+    // create+complete+rate so owner gets a rating from ship user
+    const { dealId } = await createCompletedCargoDeal();
+    await shipAgent
+      .post(`/deals/${dealId}/ratings`)
+      .send({ score: 5, comment: 'private' });
+
+    const pub = await request(app.getHttpServer()).get(`/users/${ownerId}`);
+    expect(pub.status).toBe(200);
+    expect(pub.body.rating).toEqual({ average: 5, count: 1 });
+    expect(JSON.stringify(pub.body)).not.toContain('private');
+
+    const me = await ownerAgent.get('/users/me');
+    expect(me.status).toBe(200);
+    expect(me.body.rating).toEqual({ average: 5, count: 1 });
+  });
 });
