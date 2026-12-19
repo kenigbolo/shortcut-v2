@@ -7,6 +7,7 @@ import type {
   Cargo,
   CargoFilters,
   CreateCargoPayload,
+  CreateRatingPayload,
   CreateShipPayload,
   DealView,
   ListingResponse,
@@ -191,6 +192,9 @@ export const dealsApi = {
   /** Either participant cancels before COMPLETED; `reason` required. `PATCH /deals/:id/cancel`. */
   cancel: (id: string, reason: string) =>
     api.patch<DealView>(`/deals/${encodeURIComponent(id)}/cancel`, { reason }),
+  /** Rate the counterparty after a completed deal; returns updated DealView. */
+  rate: (id: string, payload: CreateRatingPayload) =>
+    api.post<DealView>(`/deals/${encodeURIComponent(id)}/ratings`, payload),
 }
 
 export const shipsApi = {

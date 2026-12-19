@@ -40,11 +40,17 @@ export interface Profile {
   companyAddress?: string | null
 }
 
+export interface RatingAggregate {
+  average: number | null
+  count: number
+}
+
 export interface Me extends AuthUser {
   profile: Profile | null
   cargoProfile: Profile | null
   shipProfile: Profile | null
   brokerProfile: Profile | null
+  rating: RatingAggregate
 }
 
 export interface PublicUser {
@@ -54,6 +60,7 @@ export interface PublicUser {
   profile: Pick<Profile, 'firstName' | 'lastName' | 'country' | 'company'> & {
     companyName?: string | null
   } | null
+  rating: RatingAggregate
 }
 
 export interface Port {
@@ -276,6 +283,21 @@ export interface DealListingSummary {
   date: string
 }
 
+export interface RatingView {
+  id: string
+  dealId: string
+  raterId: string
+  rateeId: string
+  score: number
+  comment: string | null
+  createdAt: string
+}
+
+export interface CreateRatingPayload {
+  score: number
+  comment?: string
+}
+
 /** Deal view: Prisma fields as strings/ISO dates plus `listing`. `price` is a string. */
 export interface DealView {
   id: string
@@ -292,6 +314,8 @@ export interface DealView {
   createdAt: string
   updatedAt: string
   listing: DealListingSummary
+  myRating: Pick<RatingView, 'id' | 'score' | 'comment' | 'createdAt'> | null
+  canRate: boolean
 }
 
 /** Nulls are accepted so owners can clear optional fields on PATCH. */

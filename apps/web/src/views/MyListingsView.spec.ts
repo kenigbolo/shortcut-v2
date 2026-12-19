@@ -21,7 +21,7 @@ vi.mock('@/api/client', () => ({
   },
   shipsApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
   bidsApi: { place: vi.fn(), update: vi.fn(), withdraw: vi.fn(), mine: vi.fn() },
-  dealsApi: { list: vi.fn(), get: vi.fn(), reject: vi.fn(), complete: vi.fn(), cancel: vi.fn() },
+  dealsApi: { list: vi.fn(), get: vi.fn(), reject: vi.fn(), complete: vi.fn(), cancel: vi.fn(), rate: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
 }))
 
@@ -348,6 +348,7 @@ describe('MyListingsView', () => {
       cargoProfile: null,
       shipProfile: null,
       brokerProfile: null,
+      rating: { average: null, count: 0 },
     }
     const deal: DealView = {
       id: 'deal-1',
@@ -370,6 +371,8 @@ describe('MyListingsView', () => {
         to: 'Rotterdam',
         date: '2026-12-10T00:00:00.000Z',
       },
+      myRating: null,
+      canRate: false,
     }
     vi.mocked(dealsApi.list).mockResolvedValue(response([deal]))
     const { wrapper } = await render()
@@ -384,5 +387,113 @@ describe('MyListingsView', () => {
     expect(panel.text()).toContain('2999-12-10')
     expect(panel.find('a[href="/cargos/cargo-1"]').exists()).toBe(true)
     expect(panel.findAll('button').some((b) => b.text() === 'Reject')).toBe(true)
+  })
+
+  it('shows rate action for completed unrated deals and submits rating', async () => {
+    const me: Me = {
+      id: 'user-1',
+      email: 'me@shortcut.test',
+      username: 'me',
+      role: 'CARGO_OWNER',
+      verified: true,
+      profile: null,
+      cargoProfile: null,
+      shipProfile: null,
+      brokerProfile: null,
+      rating: { average: null, count: 0 },
+    }
+    const deal: DealView = {
+      id: 'deal-1',
+      auctionId: 'auc-1',
+      cargoId: 'cargo-1',
+      shipId: null,
+      buyerId: 'user-2',
+      sellerId: 'user-1',
+      price: '150.00',
+      status: 'COMPLETED',
+      rejectReason: null,
+      acceptBy: '2026-12-10T00:00:00.000Z',
+      completedAt: '2026-12-11T00:00:00.000Z',
+      createdAt: '2026-11-29T00:00:00.000Z',
+      updatedAt: '2026-12-11T00:00:00.000Z',
+      listing: { id: 'cargo-1', kind: 'cargo', from: 'Lisbon', to: 'Rotterdam', date: '2026-12-10T00:00:00.000Z' },
+      myRating: null,
+      canRate: true,
+    }
+    const rated: DealView = {
+      ...deal,
+      canRate: false,
+      myRating: { id: 'r1', score: 5, comment: 'ok', createdAt: '2026-12-12T00:00:00.000Z' },
+    }
+    vi.mocked(dealsApi.list).mockResolvedValue(response([deal]))
+    vi.mocked(dealsApi.rate).mockResolvedValue(response(rated))
+    const { wrapper } = await render()
+    useAuthStore().setUser(me)
+
+    await wrapper.find('#my-listings-deals-tab').trigger('click')
+    await flushPromises()
+
+    const rateBtn = wrapper.findAll('button').find((b) => b.text() === 'Rate counterparty')
+    expect(rateBtn).toBeDefined()
+    await rateBtn!.trigger('click')
+    await flushPromises()
+
+    const score = wrapper.find('select[aria-label="Score"]')
+    expect(score.exists()).toBe(true)
+    await score.setValue('5')
+
+    const comment = wrapper.find('textarea[aria-label="Comment (optional)"]')
+    expect(comment.exists()).toBe(true)
+    await comment.setValue('ok')
+
+    const submit = wrapper.findAll('button').find((b) => b.text() === 'Submit rating')
+    expect(submit).toBeDefined()
+    await submit!.trigger('click')
+    await flushPromises()
+
+    expect(dealsApi.rate).toHaveBeenCalledWith('deal-1', { score: 5, comment: 'ok' })
+  })
+
+  it('shows rated state for a completed deal already rated', async () => {
+    const me: Me = {
+      id: 'user-1',
+      email: 'me@shortcut.test',
+      username: 'me',
+      role: 'CARGO_OWNER',
+      verified: true,
+      profile: null,
+      cargoProfile: null,
+      shipProfile: null,
+      brokerProfile: null,
+      rating: { average: null, count: 0 },
+    }
+    const deal: DealView = {
+      id: 'deal-1',
+      auctionId: 'auc-1',
+      cargoId: 'cargo-1',
+      shipId: null,
+      buyerId: 'user-2',
+      sellerId: 'user-1',
+      price: '150.00',
+      status: 'COMPLETED',
+      rejectReason: null,
+      acceptBy: '2026-12-10T00:00:00.000Z',
+      completedAt: '2026-12-11T00:00:00.000Z',
+      createdAt: '2026-11-29T00:00:00.000Z',
+      updatedAt: '2026-12-11T00:00:00.000Z',
+      listing: { id: 'cargo-1', kind: 'cargo', from: 'Lisbon', to: 'Rotterdam', date: '2026-12-10T00:00:00.000Z' },
+      myRating: { id: 'r1', score: 4, comment: null, createdAt: '2026-12-12T00:00:00.000Z' },
+      canRate: false,
+    }
+    vi.mocked(dealsApi.list).mockResolvedValue(response([deal]))
+    const { wrapper } = await render()
+    useAuthStore().setUser(me)
+
+    await wrapper.find('#my-listings-deals-tab').trigger('click')
+    await flushPromises()
+
+    const panel = wrapper.find('#my-listings-deals-panel')
+    expect(panel.text()).toContain('You rated 4/5')
+    expect(panel.findAll('button').some((b) => b.text() === 'Rate counterparty')).toBe(false)
   })
 })

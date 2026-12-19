@@ -30,6 +30,7 @@ const owner: Me = {
   cargoProfile: null,
   shipProfile: null,
   brokerProfile: null,
+  rating: { average: null, count: 0 },
 }
 
 async function render(

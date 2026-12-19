@@ -49,6 +49,7 @@ const publicUser: PublicUser = {
     company: 'North Sea Shipping',
     companyName: 'North Sea Shipping AS',
   },
+  rating: { average: 4.8, count: 12 },
 }
 
 async function render(id = 'user-2') {
@@ -100,6 +101,7 @@ describe('public profile view', () => {
       'Company',
       'Registered company',
       'Role',
+      'Rating',
       'Verification',
     ])
     expect(labels).not.toContain('Phone')
@@ -122,6 +124,7 @@ describe('public profile view', () => {
           country: 'United States',
           company: 'US Navy',
         },
+        rating: { average: null, count: 0 },
       }),
     )
 
@@ -139,6 +142,7 @@ describe('public profile view', () => {
         role: 'ADMIN',
         verified: true,
         profile: null,
+        rating: { average: null, count: 0 },
       }),
     )
 
@@ -169,5 +173,26 @@ describe('public profile view', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Ingrid Berg')
+  })
+
+  it('renders aggregate rating when present', async () => {
+    vi.mocked(usersApi.publicProfile).mockResolvedValue(
+      response<PublicUser>({ ...publicUser, rating: { average: 4.8, count: 12 } }),
+    )
+
+    const wrapper = await render()
+
+    expect(wrapper.text()).toContain('4.8 / 5')
+    expect(wrapper.text()).toContain('12 ratings')
+  })
+
+  it('renders no-ratings state when count is 0', async () => {
+    vi.mocked(usersApi.publicProfile).mockResolvedValue(
+      response<PublicUser>({ ...publicUser, rating: { average: null, count: 0 } }),
+    )
+
+    const wrapper = await render()
+
+    expect(wrapper.text()).toContain('No ratings yet')
   })
 })

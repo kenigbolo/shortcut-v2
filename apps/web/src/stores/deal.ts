@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { dealsApi } from '@/api/client'
 import { toErrorMessage } from '@/api/errors'
-import type { DealView } from '@/types/api'
+import type { CreateRatingPayload, DealView } from '@/types/api'
 
 interface DealState {
   items: DealView[]
@@ -71,6 +71,11 @@ export const useDealStore = defineStore('deal', {
     /** Either participant cancels before COMPLETED; `reason` required. */
     async cancel(id: string, reason: string): Promise<DealView | null> {
       return this.mutate(() => dealsApi.cancel(id, reason), 'Could not cancel this deal.')
+    },
+
+    /** Rate the counterparty after a completed deal; replaces the item. */
+    async rateDeal(id: string, payload: CreateRatingPayload): Promise<DealView | null> {
+      return this.mutate(() => dealsApi.rate(id, payload), 'Could not submit rating.')
     },
 
     async mutate(

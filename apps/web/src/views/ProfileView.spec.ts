@@ -52,6 +52,7 @@ function makeMe(role: Role, profile: Profile | null, id = 'user-1'): Me {
     cargoProfile: null,
     shipProfile: null,
     brokerProfile: null,
+    rating: { average: null, count: 0 },
   }
 }
 
@@ -386,5 +387,14 @@ describe('profile view', () => {
     await submit(wrapper)
 
     expect(vi.mocked(usersApi.updateProfile).mock.calls[0][0].phone).toBe('+351 912 345 679')
+  })
+
+  it('shows rating aggregate on own profile', async () => {
+    const user = makeMe('SHIP_OWNER', shipProfile)
+    user.rating = { average: 4.5, count: 3 }
+    const { wrapper } = await renderProfile(pinia, user)
+
+    expect(wrapper.text()).toContain('4.5 / 5')
+    expect(wrapper.text()).toContain('3 ratings')
   })
 })

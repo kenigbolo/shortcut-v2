@@ -31,6 +31,7 @@ function toMe(user: AuthUser): Me {
     cargoProfile: null,
     shipProfile: null,
     brokerProfile: null,
+    rating: { average: null, count: 0 },
   }
 }
 

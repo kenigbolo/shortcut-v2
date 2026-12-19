@@ -43,6 +43,13 @@ const roleLabel = computed(() =>
 
 const isSelf = computed(() => Boolean(auth.user && userId.value === auth.user.id))
 
+const ratingLabel = computed(() => {
+  const rating = user.value?.rating
+  if (!rating || rating.count === 0) return 'No ratings yet'
+  const noun = rating.count === 1 ? 'rating' : 'ratings'
+  return `${rating.average} / 5 · ${rating.count} ${noun}`
+})
+
 const publicRows = computed(() => {
   const profile = user.value?.profile
   const rows = [
@@ -54,6 +61,7 @@ const publicRows = computed(() => {
     rows.push({ label: 'Registered company', value: profile?.companyName ?? '' })
   }
   rows.push({ label: 'Role', value: roleLabel.value })
+  rows.push({ label: 'Rating', value: ratingLabel.value })
   rows.push({
     label: 'Verification',
     value: user.value?.verified ? 'Verified by Shortcut' : 'Not yet verified',

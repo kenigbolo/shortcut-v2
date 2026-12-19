@@ -171,6 +171,13 @@ function showError(key: FieldKey): string {
  * username, role, verification, name, country and company. Phone numbers and
  * registered addresses are deliberately absent.
  */
+const ratingLabel = computed(() => {
+  const rating = me.value?.rating
+  if (!rating || rating.count === 0) return 'No ratings yet'
+  const noun = rating.count === 1 ? 'rating' : 'ratings'
+  return `${rating.average} / 5 · ${rating.count} ${noun}`
+})
+
 const publicRows = computed(() => {
   const profile = me.value?.profile
   const rows = [
@@ -183,6 +190,7 @@ const publicRows = computed(() => {
     rows.push({ label: 'Registered company', value: profile?.companyName })
   }
   rows.push({ label: 'Role', value: roleLabel.value })
+  rows.push({ label: 'Rating', value: ratingLabel.value })
   rows.push({ label: 'Verification', value: me.value?.verified ? 'Verified' : 'Pending' })
   return rows
 })

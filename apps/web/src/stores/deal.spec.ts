@@ -13,7 +13,7 @@ vi.mock('@/api/client', () => ({
   shipsApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
   auctionsApi: { get: vi.fn(), eventsUrl: vi.fn() },
   bidsApi: { place: vi.fn(), update: vi.fn(), withdraw: vi.fn(), mine: vi.fn() },
-  dealsApi: { list: vi.fn(), get: vi.fn(), reject: vi.fn(), complete: vi.fn(), cancel: vi.fn() },
+  dealsApi: { list: vi.fn(), get: vi.fn(), reject: vi.fn(), complete: vi.fn(), cancel: vi.fn(), rate: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
 }))
 
@@ -32,6 +32,8 @@ const deal: DealView = {
   createdAt: '2026-11-29T10:00:00.000Z',
   updatedAt: '2026-11-29T10:00:00.000Z',
   listing: { id: 'cargo-1', kind: 'cargo', from: 'Lisbon', to: 'Rotterdam', date: '2026-12-10T00:00:00.000Z' },
+  myRating: null,
+  canRate: false,
 }
 
 function axiosResponse<T>(data: T): AxiosResponse<T> {
@@ -115,5 +117,25 @@ describe('useDealStore', () => {
 
     expect(result).toBeNull()
     expect(store.items).toEqual([deal])
+  })
+
+  it('rate() posts a rating and replaces the deal in state', async () => {
+    const store = useDealStore()
+    store.items = [{ ...deal, status: 'COMPLETED', canRate: true }]
+    store.current = { ...deal, status: 'COMPLETED', canRate: true }
+    const rated: DealView = {
+      ...deal,
+      status: 'COMPLETED',
+      canRate: false,
+      myRating: { id: 'r1', score: 5, comment: 'ok', createdAt: '2026-12-02T00:00:00.000Z' },
+    }
+    vi.mocked(dealsApi.rate).mockResolvedValueOnce(axiosResponse(rated))
+
+    const result = await store.rateDeal('d1', { score: 5, comment: 'ok' })
+
+    expect(dealsApi.rate).toHaveBeenCalledWith('d1', { score: 5, comment: 'ok' })
+    expect(result).toEqual(rated)
+    expect(store.items).toEqual([rated])
+    expect(store.current).toEqual(rated)
   })
 })

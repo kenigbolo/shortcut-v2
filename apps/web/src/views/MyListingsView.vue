@@ -32,6 +32,11 @@ const shipTabRef = ref<HTMLButtonElement | null>(null)
 const bidsTabRef = ref<HTMLButtonElement | null>(null)
 const dealsTabRef = ref<HTMLButtonElement | null>(null)
 
+const ratingDealId = ref<string | null>(null)
+const ratingScore = ref<number>(5)
+const ratingComment = ref('')
+const ratingSubmittingId = ref<string | null>(null)
+
 const cargoItems = computed(() => cargoStore.items)
 const shipItems = computed(() => shipStore.items)
 /** The caller's own bids; only own bids are ever listed (amounts are private until close). */
@@ -269,6 +274,36 @@ async function cancelDeal(id: string): Promise<void> {
   if (!updated) {
     actionError.value = dealStore.error ?? 'Could not cancel this deal.'
   }
+}
+
+function openRatingForm(id: string): void {
+  actionError.value = null
+  ratingDealId.value = id
+  ratingScore.value = 5
+  ratingComment.value = ''
+}
+
+function closeRatingForm(): void {
+  ratingDealId.value = null
+  ratingComment.value = ''
+  ratingScore.value = 5
+}
+
+async function submitRating(id: string): Promise<void> {
+  if (ratingSubmittingId.value) return
+  actionError.value = null
+  ratingSubmittingId.value = id
+  const payload = {
+    score: Number(ratingScore.value),
+    ...(ratingComment.value.trim() ? { comment: ratingComment.value.trim() } : {}),
+  }
+  const updated = await dealStore.rateDeal(id, payload)
+  ratingSubmittingId.value = null
+  if (!updated) {
+    actionError.value = dealStore.error ?? 'Could not submit rating.'
+    return
+  }
+  closeRatingForm()
 }
 
 function dismissError(): void {
@@ -692,6 +727,9 @@ onUnmounted(() => {
                     <span class="sr-only">Accept by {{ deal.acceptBy }}</span>
                   </time>
                 </p>
+                <p v-if="deal.myRating" class="mt-2 text-sm font-semibold text-brand-strong dark:text-brand">
+                  You rated {{ deal.myRating.score }}/5
+                </p>
               </div>
               <div class="flex shrink-0 flex-wrap gap-3">
                 <BaseButton
@@ -725,8 +763,60 @@ onUnmounted(() => {
                 >
                   Cancel
                 </BaseButton>
+                <BaseButton
+                  v-if="deal.status === 'COMPLETED' && deal.canRate && ratingDealId !== deal.id"
+                  variant="primary"
+                  size="sm"
+                  class="min-h-11"
+                  @click="openRatingForm(deal.id)"
+                >
+                  Rate counterparty
+                </BaseButton>
               </div>
             </div>
+
+            <form
+              v-if="deal.status === 'COMPLETED' && deal.canRate && ratingDealId === deal.id"
+              class="mt-4 space-y-3 rounded-xl border border-hairline bg-surface-soft p-4"
+              @submit.prevent="submitRating(deal.id)"
+            >
+              <p class="text-sm font-semibold text-body">Rate this counterparty</p>
+              <label class="block text-sm text-muted">
+                <span class="mb-1 block font-medium text-body">Score</span>
+                <select
+                  v-model.number="ratingScore"
+                  aria-label="Score"
+                  class="min-h-11 w-full rounded-xl border border-hairline bg-surface px-3 text-sm text-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                  <option v-for="n in [5, 4, 3, 2, 1]" :key="n" :value="n">{{ n }} / 5</option>
+                </select>
+              </label>
+              <label class="block text-sm text-muted">
+                <span class="mb-1 block font-medium text-body">Comment (optional)</span>
+                <textarea
+                  v-model="ratingComment"
+                  aria-label="Comment (optional)"
+                  rows="3"
+                  maxlength="1000"
+                  class="w-full rounded-xl border border-hairline bg-surface px-3 py-2 text-sm text-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  placeholder="Optional note (kept private)"
+                />
+              </label>
+              <div class="flex flex-wrap gap-3">
+                <BaseButton
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  :loading="ratingSubmittingId === deal.id"
+                  @click="submitRating(deal.id)"
+                >
+                  Submit rating
+                </BaseButton>
+                <BaseButton type="button" variant="secondary" size="sm" @click="closeRatingForm()">
+                  Cancel
+                </BaseButton>
+              </div>
+            </form>
           </BaseCard>
         </li>
       </ul>

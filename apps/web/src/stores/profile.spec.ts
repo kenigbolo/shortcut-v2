@@ -43,6 +43,7 @@ const me: Me = {
   cargoProfile: null,
   shipProfile: null,
   brokerProfile: null,
+  rating: { average: null, count: 0 },
 }
 
 describe('profile store', () => {

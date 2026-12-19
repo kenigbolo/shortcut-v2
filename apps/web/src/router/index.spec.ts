@@ -48,6 +48,7 @@ const me: Me = {
   cargoProfile: null,
   shipProfile: null,
   brokerProfile: null,
+  rating: { average: null, count: 0 },
 }
 
 const cargoOwner: Me = { ...me, role: 'CARGO_OWNER', username: 'cargo-owner' }
