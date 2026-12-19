@@ -1,8 +1,8 @@
-# Shortcut v2 — M2 Bidding
+# Shortcut v2 — M2 Bidding + M3 Ratings
 
 Short-sea freight matching: cargo owners, ship owners and brokers share one market with transparent utilization and CO₂ scores.
 
-This repository is at the **M2 bidding** milestone: on top of M0's auth, profiles and ports and M1's cargo and ship-capacity listings, owners and counter-parties can run a two-sided reverse auction and turn the winning bid into a deal. Owners create, edit, view and cancel listings; everyone can browse and filter them; owners manage their own listings from `/my-listings` (now with **My bids** and **Deals** tabs). Detail pages show a live auction panel. Messaging and optimizer scoring are deferred (M3–M4), as are broker-posted listings, payments and document upload.
+This repository is at the **M2 bidding** milestone, plus the **M3 ratings slice (slice 1)**: on top of M0's auth, profiles and ports and M1's cargo and ship-capacity listings, owners and counter-parties can run a two-sided reverse auction and turn the winning bid into a deal. After a deal is completed, either participant can leave a one-time 1–5 rating for the other participant, and profiles show an aggregate rating (average and count) only. Owners create, edit, view and cancel listings; everyone can browse and filter them; owners manage their own listings from `/my-listings` (now with **My bids** and **Deals** tabs). Detail pages show a live auction panel. Messaging/inbox and optimizer scoring are deferred (later M3/M4), as are broker-posted listings, payments and document upload.
 
 ## M2 bidding
 
@@ -11,6 +11,13 @@ This repository is at the **M2 bidding** milestone: on top of M0's auth, profile
 - Deal states are `PROPOSED` → `ACCEPTED` → `COMPLETED`, with `CANCELLED` for rejection or cancellation. Listings stay `OPEN` while an auction is open and while a deal is `PROPOSED`, then become `CLOSED` on acceptance.
 - `GET /auctions/:id/events` streams SSE events (`bid.count`, `auction.closed`, `deal.updated`) so detail pages and the workspace update live without refreshing; private amounts are refetched over REST. Other new endpoints: `GET /auctions/:id`, `POST /auctions/:id/bids`, `PATCH`/`DELETE /bids/:id`, `GET /bids/mine`, `GET /deals?participant=me`, `GET /deals/:id` and `PATCH /deals/:id/{reject,complete,cancel}`.
 - An idempotent in-process timer closes due auctions and auto-accepts due deals every `CLOSE_INTERVAL_MS` milliseconds (default `30000`, i.e. 30 seconds; configure it in `.env`). It is disabled when `NODE_ENV=test`, and every transition is derived from stored deadlines so a late tick safely catches up. No Redis, queue or extra worker process is required for M2 bidding (Redis 7 remains in the stack for existing features).
+
+## M3 ratings (slice 1)
+
+- After a deal reaches `COMPLETED`, either participant (buyer or seller) can submit one 1–5 rating for the other participant, with an optional comment. The ratee is derived server-side; duplicate ratings return 409 and non-participants cannot discover the deal via the rating endpoint (404). Only completed deals can be rated (400 otherwise).
+- Deal responses now include additive `myRating` and `canRate` fields so the web can show a "Rate counterparty" action or the submitted rating state. New endpoint: `POST /deals/:id/ratings`.
+- Public and own profiles expose an aggregate-only rating (`rating: { average, count }`, average rounded to one decimal, `null` when no ratings). Individual rating comments are stored but not shown publicly in this slice.
+- Messaging/inbox is deferred to the next M3 slice. No Redis, queue or Socket.IO was added.
 
 ## Stack
 
