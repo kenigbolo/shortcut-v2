@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -11,6 +12,7 @@ import {
   Deal,
   DealStatus,
   Prisma,
+  Rating,
   ShipStatus,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -35,6 +37,16 @@ export type DealListingSummary = {
   date: string;
 };
 
+export type RatingView = {
+  id: string;
+  dealId: string;
+  raterId: string;
+  rateeId: string;
+  score: number;
+  comment: string | null;
+  createdAt: string;
+};
+
 /** Public view of a deal: Prisma fields as strings/ISO dates + listing. */
 export type DealView = {
   id: string;
@@ -51,6 +63,8 @@ export type DealView = {
   createdAt: string;
   updatedAt: string;
   listing: DealListingSummary;
+  myRating: RatingView | null;
+  canRate: boolean;
 };
 
 const DEAL_INCLUDE = {
@@ -66,6 +80,7 @@ const DEAL_INCLUDE = {
       destinationPort: { select: { name: true } },
     },
   },
+  ratings: true,
 } as const;
 
 type DealWithListing = Prisma.DealGetPayload<{ include: typeof DEAL_INCLUDE }>;
@@ -87,7 +102,7 @@ export class DealsService {
       include: DEAL_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
-    return deals.map(toDealView);
+    return deals.map((deal) => toDealView(deal, userId));
   }
 
   /** One deal; 404 for anyone who is not a participant. */
@@ -97,7 +112,7 @@ export class DealsService {
       include: DEAL_INCLUDE,
     });
     assertParticipant(deal, userId);
-    return toDealView(deal);
+    return toDealView(deal, userId);
   }
 
   /**
@@ -163,7 +178,7 @@ export class DealsService {
         dealId: deal.id,
         status: DealStatus.CANCELLED,
       };
-      return { view: await loadView(tx, deal.id), event };
+      return { view: await loadView(tx, deal.id, userId), event };
     });
 
     this.events.emit(event);
@@ -193,7 +208,7 @@ export class DealsService {
         dealId: deal.id,
         status: DealStatus.COMPLETED,
       };
-      return { view: await loadView(tx, deal.id), event };
+      return { view: await loadView(tx, deal.id, userId), event };
     });
 
     this.events.emit(event);
@@ -216,7 +231,7 @@ export class DealsService {
       if (deal.status === DealStatus.CANCELLED) {
         // Idempotent retry: a rejected deal already has a fresh auction round.
         // Re-running cleanup here would cancel that round and its new bid.
-        return { view: await loadView(tx, deal.id), event: null };
+        return { view: await loadView(tx, deal.id, userId), event: null };
       }
 
       const claimed = await tx.deal.updateMany({
@@ -255,11 +270,51 @@ export class DealsService {
         dealId: deal.id,
         status: DealStatus.CANCELLED,
       };
-      return { view: await loadView(tx, deal.id), event };
+      return { view: await loadView(tx, deal.id, userId), event };
     });
 
     if (event) this.events.emit(event);
     return view;
+  }
+
+  async createRating(
+    dealId: string,
+    raterId: string,
+    dto: { score: number; comment?: string },
+  ): Promise<DealView> {
+    const deal = await this.prisma.deal.findUnique({ where: { id: dealId } });
+    assertParticipant(deal, raterId);
+    if (deal.status !== DealStatus.COMPLETED) {
+      throw new BadRequestException('Only completed deals can be rated');
+    }
+    const rateeId = deal.buyerId === raterId ? deal.sellerId : deal.buyerId;
+    try {
+      await this.prisma.rating.create({
+        data: {
+          dealId,
+          raterId,
+          rateeId,
+          score: dto.score,
+          comment: dto.comment ?? null,
+        },
+      });
+      const updated = await this.prisma.deal.findUnique({
+        where: { id: dealId },
+        include: DEAL_INCLUDE,
+      });
+      if (!updated) {
+        throw new NotFoundException('Deal not found');
+      }
+      return toDealView(updated, raterId);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Deal already rated');
+      }
+      throw error;
+    }
   }
 }
 
@@ -285,15 +340,30 @@ function assertParticipant(
 async function loadView(
   tx: Prisma.TransactionClient,
   id: string,
+  viewerId: string,
 ): Promise<DealView> {
   const deal = await tx.deal.findUniqueOrThrow({
     where: { id },
     include: DEAL_INCLUDE,
   });
-  return toDealView(deal);
+  return toDealView(deal, viewerId);
 }
 
-function toDealView(deal: DealWithListing): DealView {
+function toRatingView(rating: Rating): RatingView {
+  return {
+    id: rating.id,
+    dealId: rating.dealId,
+    raterId: rating.raterId,
+    rateeId: rating.rateeId,
+    score: rating.score,
+    comment: rating.comment,
+    createdAt: rating.createdAt.toISOString(),
+  };
+}
+
+function toDealView(deal: DealWithListing, viewerId: string): DealView {
+  const myRating =
+    deal.ratings.find((rating) => rating.raterId === viewerId) ?? null;
   return {
     id: deal.id,
     auctionId: deal.auctionId,
@@ -309,6 +379,8 @@ function toDealView(deal: DealWithListing): DealView {
     createdAt: deal.createdAt.toISOString(),
     updatedAt: deal.updatedAt.toISOString(),
     listing: toListingSummary(deal),
+    myRating: myRating ? toRatingView(myRating) : null,
+    canRate: deal.status === DealStatus.COMPLETED && myRating === null,
   };
 }
 

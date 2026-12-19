@@ -5,9 +5,11 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import { CreateRatingDto } from './dto/create-rating.dto.js';
 import { DealReasonDto } from './dto/deal-reason.dto.js';
 import { DealView, DealsService } from './deals.service.js';
 
@@ -58,5 +60,14 @@ export class DealsController {
     @Body() dto: DealReasonDto,
   ): Promise<DealView> {
     return this.deals.cancel(id, user.id, dto.reason);
+  }
+
+  @Post(':id/ratings')
+  rate(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string },
+    @Body() dto: CreateRatingDto,
+  ): Promise<DealView> {
+    return this.deals.createRating(id, user.id, dto);
   }
 }
