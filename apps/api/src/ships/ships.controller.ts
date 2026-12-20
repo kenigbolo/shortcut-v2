@@ -15,13 +15,17 @@ import { Public } from '../auth/decorators/public.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import { ShipsService } from './ships.service.js';
+import { OptimizerService } from '../optimizer/optimizer.service.js';
 import { CreateShipDto } from './dto/create-ship.dto.js';
 import { UpdateShipDto } from './dto/update-ship.dto.js';
 import { ListShipsDto } from './dto/list-ships.dto.js';
 
 @Controller('ships')
 export class ShipsController {
-  constructor(private readonly ships: ShipsService) {}
+  constructor(
+    private readonly ships: ShipsService,
+    private readonly optimizer: OptimizerService,
+  ) {}
 
   @Post()
   @Roles(Role.SHIP_OWNER)
@@ -34,6 +38,15 @@ export class ShipsController {
   @Get()
   findAll(@Query() query: ListShipsDto, @CurrentUser() user: any) {
     return this.ships.findAll(query, user?.id);
+  }
+
+  @Public()
+  @UseGuards(OptionalJwtAuthGuard)
+  @Get(':id/matches')
+  getMatches(@Param('id') id: string, @Query('refresh') refresh?: string) {
+    return this.optimizer.getShipMatches(id, {
+      refresh: refresh === '1' || refresh === 'true',
+    });
   }
 
   @Public()

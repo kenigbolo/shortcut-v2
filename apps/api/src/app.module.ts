@@ -12,6 +12,7 @@ import { AuctionsModule } from './auctions/auctions.module.js';
 import { BidsModule } from './bids/bids.module.js';
 import { DealsModule } from './deals/deals.module.js';
 import { MessagesModule } from './messages/messages.module.js';
+import { OptimizerModule } from './optimizer/optimizer.module.js';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { MessagesModule } from './messages/messages.module.js';
     BidsModule,
     DealsModule,
     MessagesModule,
+    OptimizerModule,
   ],
   controllers: [AppController],
   providers: [AppService],

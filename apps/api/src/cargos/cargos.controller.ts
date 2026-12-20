@@ -15,13 +15,17 @@ import { Public } from '../auth/decorators/public.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import { CargosService } from './cargos.service.js';
+import { OptimizerService } from '../optimizer/optimizer.service.js';
 import { CreateCargoDto } from './dto/create-cargo.dto.js';
 import { UpdateCargoDto } from './dto/update-cargo.dto.js';
 import { ListCargosDto } from './dto/list-cargos.dto.js';
 
 @Controller('cargos')
 export class CargosController {
-  constructor(private readonly cargos: CargosService) {}
+  constructor(
+    private readonly cargos: CargosService,
+    private readonly optimizer: OptimizerService,
+  ) {}
 
   @Post()
   @Roles(Role.CARGO_OWNER)
@@ -34,6 +38,15 @@ export class CargosController {
   @Get()
   findAll(@Query() query: ListCargosDto, @CurrentUser() user: any) {
     return this.cargos.findAll(query, user?.id);
+  }
+
+  @Public()
+  @UseGuards(OptionalJwtAuthGuard)
+  @Get(':id/matches')
+  getMatches(@Param('id') id: string, @Query('refresh') refresh?: string) {
+    return this.optimizer.getCargoMatches(id, {
+      refresh: refresh === '1' || refresh === 'true',
+    });
   }
 
   @Public()
