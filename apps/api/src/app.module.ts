@@ -11,6 +11,7 @@ import { ShipsModule } from './ships/ships.module.js';
 import { AuctionsModule } from './auctions/auctions.module.js';
 import { BidsModule } from './bids/bids.module.js';
 import { DealsModule } from './deals/deals.module.js';
+import { MessagesModule } from './messages/messages.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { DealsModule } from './deals/deals.module.js';
     AuctionsModule,
     BidsModule,
     DealsModule,
+    MessagesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

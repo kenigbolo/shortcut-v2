@@ -34,6 +34,9 @@ model User {
   sellerDeals     Deal[]             @relation("DealSeller")
   ratingsGiven    Rating[]           @relation("RatingsGiven")
   ratingsReceived Rating[]           @relation("RatingsReceived")
+  conversationsA  Conversation[]     @relation("ConversationParticipantA")
+  conversationsB  Conversation[]     @relation("ConversationParticipantB")
+  messagesSent    Message[]          @relation("MessagesSent")
 }
 
 model RefreshToken {
@@ -273,7 +276,8 @@ model Deal {
   completedAt  DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
-  ratings      Rating[]
+  ratings       Rating[]
+  conversations Conversation[]
 
   @@index([buyerId])
   @@index([sellerId])
@@ -294,4 +298,37 @@ model Rating {
   @@unique([dealId, raterId])
   @@index([dealId])
   @@index([rateeId])
+}
+
+model Conversation {
+  id             String    @id @default(cuid())
+  participantAId String
+  participantA   User      @relation("ConversationParticipantA", fields: [participantAId], references: [id], onDelete: Cascade)
+  participantBId String
+  participantB   User      @relation("ConversationParticipantB", fields: [participantBId], references: [id], onDelete: Cascade)
+  dealId         String?
+  deal           Deal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  lastMessageAt  DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  messages       Message[]
+
+  @@unique([participantAId, participantBId])
+  @@index([participantAId, lastMessageAt])
+  @@index([participantBId, lastMessageAt])
+  @@index([dealId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation("MessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+  body           String       @db.VarChar(2000)
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
 }
