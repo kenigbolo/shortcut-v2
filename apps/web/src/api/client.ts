@@ -6,13 +6,17 @@ import type {
   BidView,
   Cargo,
   CargoFilters,
+  ConversationView,
   CreateCargoPayload,
+  CreateConversationPayload,
+  CreateMessagePayload,
   CreateRatingPayload,
   CreateShipPayload,
   DealView,
   ListingResponse,
   LoginPayload,
   Me,
+  MessageView,
   PlaceBidPayload,
   Port,
   PortsQuery,
@@ -195,6 +199,23 @@ export const dealsApi = {
   /** Rate the counterparty after a completed deal; returns updated DealView. */
   rate: (id: string, payload: CreateRatingPayload) =>
     api.post<DealView>(`/deals/${encodeURIComponent(id)}/ratings`, payload),
+}
+
+export const conversationsApi = {
+  /** The caller's inbox. `GET /conversations`. */
+  list: () => api.get<ConversationView[]>('/conversations'),
+  /** Get-or-create a conversation. `POST /conversations`. */
+  create: (payload: CreateConversationPayload) =>
+    api.post<ConversationView>('/conversations', payload),
+  /** Messages in a conversation (asc). `GET /conversations/:id/messages`. */
+  messages: (id: string) =>
+    api.get<MessageView[]>(`/conversations/${encodeURIComponent(id)}/messages`),
+  /** Send a message. `POST /conversations/:id/messages`. */
+  send: (id: string, payload: CreateMessagePayload) =>
+    api.post<MessageView>(`/conversations/${encodeURIComponent(id)}/messages`, payload),
+  /** Mark as read. `POST /conversations/:id/read`. */
+  markRead: (id: string) =>
+    api.post<{ ok: boolean; unreadCount: number }>(`/conversations/${encodeURIComponent(id)}/read`),
 }
 
 export const shipsApi = {

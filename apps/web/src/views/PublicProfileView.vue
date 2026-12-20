@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
@@ -8,16 +8,20 @@ import Toast from '@/components/Toast.vue'
 import { usersApi } from '@/api/client'
 import { isNotFound, toErrorMessage } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
+import { useMessagesStore } from '@/stores/messages'
 import { ROLE_LABELS, type PublicUser } from '@/types/api'
 import { initialsFrom } from '@/utils/format'
 
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
+const messagesStore = useMessagesStore()
 
 const user = ref<PublicUser | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const notFound = ref(false)
+const messagePending = ref(false)
 
 const userId = computed(() => {
   const value = route.params.id
@@ -92,6 +96,19 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+async function messageUser(): Promise<void> {
+  if (!userId.value || messagePending.value) return
+  messagePending.value = true
+  error.value = null
+  const id = await messagesStore.startOrOpen({ userId: userId.value })
+  messagePending.value = false
+  if (id) {
+    await router.push({ name: 'conversation', params: { id } })
+    return
+  }
+  error.value = messagesStore.error ?? 'Could not start conversation.'
 }
 
 onMounted(() => {
@@ -273,6 +290,12 @@ function valueOrDash(value: string): string {
           >
             Edit your profile
           </RouterLink>
+        </div>
+
+        <div v-else-if="auth.isAuthenticated" class="mt-4 flex flex-wrap gap-3">
+          <BaseButton variant="primary" :loading="messagePending" @click="messageUser">
+            Message
+          </BaseButton>
         </div>
       </BaseCard>
     </template>

@@ -3,9 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useTheme } from '@/composables/useTheme'
 import { useAuthStore } from '@/stores/auth'
+import { useMessagesStore } from '@/stores/messages'
 import { ROLE_LABELS } from '@/types/api'
 
 const auth = useAuthStore()
+const messages = useMessagesStore()
 const route = useRoute()
 const router = useRouter()
 const { isDark, toggleTheme } = useTheme()
@@ -24,6 +26,7 @@ const initials = computed(() => {
 const roleLabel = computed(() => (auth.user ? ROLE_LABELS[auth.user.role] : ''))
 const canPostCargo = computed(() => auth.user?.role === 'CARGO_OWNER')
 const canPostShip = computed(() => auth.user?.role === 'SHIP_OWNER')
+const inboxUnread = computed(() => messages.totalUnread)
 
 /**
  * True while the session probe has not answered yet. The header stays neutral
@@ -165,6 +168,21 @@ async function handleLogout(): Promise<void> {
           active-class="text-body"
         >
           My listings
+        </RouterLink>
+        <RouterLink
+          v-if="auth.isAuthenticated"
+          to="/inbox"
+          class="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-body"
+          active-class="text-body"
+        >
+          Inbox
+          <span
+            v-if="inboxUnread > 0"
+            class="inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold leading-none text-ink"
+            :aria-label="`${inboxUnread} unread messages`"
+          >
+            {{ inboxUnread }}
+          </span>
         </RouterLink>
         <RouterLink
           v-if="auth.isAuthenticated"
@@ -427,6 +445,20 @@ async function handleLogout(): Promise<void> {
             class="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
           >
             My listings
+          </RouterLink>
+          <RouterLink
+            v-if="auth.isAuthenticated"
+            to="/inbox"
+            class="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium text-body transition-colors hover:bg-surface-soft"
+          >
+            Inbox
+            <span
+              v-if="inboxUnread > 0"
+              class="inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold leading-none text-ink"
+              :aria-label="`${inboxUnread} unread messages`"
+            >
+              {{ inboxUnread }}
+            </span>
           </RouterLink>
           <RouterLink
             v-if="auth.isAuthenticated"

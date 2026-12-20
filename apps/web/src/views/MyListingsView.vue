@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useBidStore } from '@/stores/bid'
 import { useCargoStore } from '@/stores/cargo'
 import { useDealStore } from '@/stores/deal'
+import { useMessagesStore } from '@/stores/messages'
 import { useShipStore } from '@/stores/ship'
 import type { BidMineItem, BidView, Cargo, DealView, ListingKind, Ship } from '@/types/api'
 
@@ -22,6 +23,8 @@ const shipStore = useShipStore()
 const bidStore = useBidStore()
 const dealStore = useDealStore()
 const auth = useAuthStore()
+const messagesStore = useMessagesStore()
+const router = useRouter()
 
 const activeTab = ref<Tab>('cargo')
 const actionError = ref<string | null>(null)
@@ -36,6 +39,7 @@ const ratingDealId = ref<string | null>(null)
 const ratingScore = ref<number>(5)
 const ratingComment = ref('')
 const ratingSubmittingId = ref<string | null>(null)
+const messagePendingId = ref<string | null>(null)
 
 const cargoItems = computed(() => cargoStore.items)
 const shipItems = computed(() => shipStore.items)
@@ -274,6 +278,26 @@ async function cancelDeal(id: string): Promise<void> {
   if (!updated) {
     actionError.value = dealStore.error ?? 'Could not cancel this deal.'
   }
+}
+
+function dealCounterpartyId(deal: DealView): string | null {
+  if (!currentUserId.value) return null
+  const id = deal.buyerId === currentUserId.value ? deal.sellerId : deal.buyerId
+  return id === currentUserId.value ? null : id
+}
+
+async function messageDealCounterparty(deal: DealView): Promise<void> {
+  const userId = dealCounterpartyId(deal)
+  if (!userId || messagePendingId.value) return
+  actionError.value = null
+  messagePendingId.value = deal.id
+  const id = await messagesStore.startOrOpen({ userId, dealId: deal.id })
+  messagePendingId.value = null
+  if (id) {
+    await router.push({ name: 'conversation', params: { id } })
+    return
+  }
+  actionError.value = messagesStore.error ?? 'Could not start conversation.'
 }
 
 function openRatingForm(id: string): void {
@@ -732,6 +756,15 @@ onUnmounted(() => {
                 </p>
               </div>
               <div class="flex shrink-0 flex-wrap gap-3">
+                <BaseButton
+                  v-if="dealCounterpartyId(deal)"
+                  variant="secondary"
+                  size="sm"
+                  :loading="messagePendingId === deal.id"
+                  @click="messageDealCounterparty(deal)"
+                >
+                  Message
+                </BaseButton>
                 <BaseButton
                   v-if="
                     deal.status === 'PROPOSED' &&

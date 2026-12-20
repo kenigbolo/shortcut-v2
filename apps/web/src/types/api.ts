@@ -373,3 +373,42 @@ export interface ShipFilters {
   page?: number
   limit?: number
 }
+
+/* ------------------------------------------------------------------ */
+/* Messaging: conversations and messages                               */
+/* ------------------------------------------------------------------ */
+
+export interface UserSummary {
+  id: string
+  username: string
+  role: Role
+}
+
+export interface MessageView {
+  id: string
+  conversationId: string
+  senderId: string
+  body: string
+  createdAt: string
+  readAt: string | null
+}
+
+export interface ConversationView {
+  id: string
+  dealId: string | null
+  otherUser: UserSummary
+  lastMessage: { body: string; senderId: string; createdAt: string } | null
+  unreadCount: number
+  lastMessageAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateConversationPayload {
+  userId: string
+  dealId?: string
+}
+
+export interface CreateMessagePayload {
+  body: string
+}

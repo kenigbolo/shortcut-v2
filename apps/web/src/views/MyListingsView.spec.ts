@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { AxiosResponse } from 'axios'
-import { bidsApi, cargosApi, dealsApi, shipsApi } from '@/api/client'
+import { bidsApi, cargosApi, conversationsApi, dealsApi, shipsApi } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import MyListingsView from '@/views/MyListingsView.vue'
 import type { BidMineItem, Cargo, DealView, ListingResponse, Me, Ship } from '@/types/api'
@@ -22,6 +22,7 @@ vi.mock('@/api/client', () => ({
   shipsApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
   bidsApi: { place: vi.fn(), update: vi.fn(), withdraw: vi.fn(), mine: vi.fn() },
   dealsApi: { list: vi.fn(), get: vi.fn(), reject: vi.fn(), complete: vi.fn(), cancel: vi.fn(), rate: vi.fn() },
+  conversationsApi: { list: vi.fn(), create: vi.fn(), messages: vi.fn(), send: vi.fn(), markRead: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
 }))
 
@@ -83,6 +84,7 @@ async function render() {
       { path: '/ships/new', name: 'ship-create', component: { template: '<div />' } },
       { path: '/ships/:id', name: 'ship-detail', component: { template: '<div />' } },
       { path: '/ships/:id/edit', name: 'ship-edit', component: { template: '<div />' } },
+      { path: '/inbox/:id', name: 'conversation', component: { template: '<div />' } },
     ],
   })
   await router.push('/my-listings')
@@ -495,5 +497,64 @@ describe('MyListingsView', () => {
     const panel = wrapper.find('#my-listings-deals-panel')
     expect(panel.text()).toContain('You rated 4/5')
     expect(panel.findAll('button').some((b) => b.text() === 'Rate counterparty')).toBe(false)
+  })
+
+  it('shows Message action for deal counterparty and opens conversation', async () => {
+    const me: Me = {
+      id: 'user-1',
+      email: 'me@shortcut.test',
+      username: 'me',
+      role: 'CARGO_OWNER',
+      verified: true,
+      profile: null,
+      cargoProfile: null,
+      shipProfile: null,
+      brokerProfile: null,
+      rating: { average: null, count: 0 },
+    }
+    const deal: DealView = {
+      id: 'deal-1',
+      auctionId: 'auc-1',
+      cargoId: 'cargo-1',
+      shipId: null,
+      buyerId: 'user-2',
+      sellerId: 'user-1',
+      price: '150.00',
+      status: 'PROPOSED',
+      rejectReason: null,
+      acceptBy: '2999-12-10T00:00:00.000Z',
+      completedAt: null,
+      createdAt: '2026-11-29T00:00:00.000Z',
+      updatedAt: '2026-11-29T00:00:00.000Z',
+      listing: { id: 'cargo-1', kind: 'cargo', from: 'Lisbon', to: 'Rotterdam', date: '2026-12-10T00:00:00.000Z' },
+      myRating: null,
+      canRate: false,
+    }
+    vi.mocked(dealsApi.list).mockResolvedValue(response([deal]))
+    vi.mocked(conversationsApi.create).mockResolvedValue(response({
+      id: 'c1',
+      dealId: 'deal-1',
+      otherUser: { id: 'user-2', username: 'buyer', role: 'SHIP_OWNER' },
+      lastMessage: null,
+      unreadCount: 0,
+      lastMessageAt: null,
+      createdAt: '2026-12-01T09:00:00.000Z',
+      updatedAt: '2026-12-01T09:00:00.000Z',
+    }))
+
+    const { wrapper, router } = await render()
+    useAuthStore().setUser(me)
+
+    await wrapper.find('#my-listings-deals-tab').trigger('click')
+    await flushPromises()
+
+    const msgBtn = wrapper.findAll('button').find((b) => b.text() === 'Message')
+    expect(msgBtn).toBeDefined()
+    await msgBtn!.trigger('click')
+    await flushPromises()
+
+    expect(conversationsApi.create).toHaveBeenCalledWith({ userId: 'user-2', dealId: 'deal-1' })
+    expect(router.currentRoute.value.name).toBe('conversation')
+    expect(router.currentRoute.value.params.id).toBe('c1')
   })
 })
