@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { CargoStatus, Prisma, ShipStatus } from '@prisma/client';
+import { CargoStatus, Prisma, Role, ShipStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OptimizerClient } from './optimizer.client.js';
 import type {
@@ -49,13 +49,20 @@ export class OptimizerService {
 
   async getCargoMatches(
     cargoId: string,
-    opts?: { refresh?: boolean },
+    opts?: { refresh?: boolean; userId?: string; role?: string },
   ): Promise<CargoMatchItem[]> {
     const cargo = await this.prisma.cargo.findUnique({
       where: { id: cargoId },
       include: cargoCandidateInclude,
     });
     if (!cargo) throw new NotFoundException('Cargo not found');
+
+    const isOwner = opts?.userId !== undefined && cargo.ownerId === opts.userId;
+    const isAdmin = opts?.role === Role.ADMIN;
+    if (cargo.status !== CargoStatus.OPEN && !isOwner && !isAdmin) {
+      // Hide non-OPEN listings from everyone except their owner/admin.
+      throw new NotFoundException('Cargo not found');
+    }
 
     const candidates = await this.prisma.ship.findMany({
       where: { status: ShipStatus.OPEN },
@@ -80,12 +87,18 @@ export class OptimizerService {
     let rankedShipIds: string[] | null = null;
 
     if (needsScore) {
+      let results: ScoreResult[] | null = null;
       try {
-        const results = await this.client.scoreBatch({
+        results = await this.client.scoreBatch({
           kind: 'cargo',
           listing: this.toCargoInput(cargo),
           candidates: candidates.map((s) => this.toShipInput(s)),
         });
+      } catch {
+        // Optimizer unavailable/timeout: fall back to stored/null scores.
+      }
+
+      if (results) {
         const now = new Date();
         for (const r of results) {
           const data = this.fromResult(r, now);
@@ -107,8 +120,6 @@ export class OptimizerService {
           } as any);
         }
         rankedShipIds = results.map((r) => r.shipId);
-      } catch {
-        // Optimizer unavailable/timeout: fall back to stored/null scores.
       }
     }
 
@@ -127,13 +138,20 @@ export class OptimizerService {
 
   async getShipMatches(
     shipId: string,
-    opts?: { refresh?: boolean },
+    opts?: { refresh?: boolean; userId?: string; role?: string },
   ): Promise<ShipMatchItem[]> {
     const ship = await this.prisma.ship.findUnique({
       where: { id: shipId },
       include: shipCandidateInclude,
     });
     if (!ship) throw new NotFoundException('Ship not found');
+
+    const isOwner = opts?.userId !== undefined && ship.ownerId === opts.userId;
+    const isAdmin = opts?.role === Role.ADMIN;
+    if (ship.status !== ShipStatus.OPEN && !isOwner && !isAdmin) {
+      // Hide non-OPEN listings from everyone except their owner/admin.
+      throw new NotFoundException('Ship not found');
+    }
 
     const candidates = await this.prisma.cargo.findMany({
       where: { status: CargoStatus.OPEN },
@@ -158,12 +176,18 @@ export class OptimizerService {
     let rankedCargoIds: string[] | null = null;
 
     if (needsScore) {
+      let results: ScoreResult[] | null = null;
       try {
-        const results = await this.client.scoreBatch({
+        results = await this.client.scoreBatch({
           kind: 'ship',
           listing: this.toShipInput(ship),
           candidates: candidates.map((c) => this.toCargoInput(c)),
         });
+      } catch {
+        // Optimizer unavailable/timeout: fall back to stored/null scores.
+      }
+
+      if (results) {
         const now = new Date();
         for (const r of results) {
           const data = this.fromResult(r, now);
@@ -185,8 +209,6 @@ export class OptimizerService {
           } as any);
         }
         rankedCargoIds = results.map((r) => r.cargoId);
-      } catch {
-        // Optimizer unavailable/timeout: fall back to stored/null scores.
       }
     }
 

@@ -43,9 +43,15 @@ export class ShipsController {
   @Public()
   @UseGuards(OptionalJwtAuthGuard)
   @Get(':id/matches')
-  getMatches(@Param('id') id: string, @Query('refresh') refresh?: string) {
+  getMatches(
+    @Param('id') id: string,
+    @Query('refresh') refresh?: string,
+    @CurrentUser() user?: any,
+  ) {
     return this.optimizer.getShipMatches(id, {
       refresh: refresh === '1' || refresh === 'true',
+      userId: user?.id,
+      role: user?.role,
     });
   }
 

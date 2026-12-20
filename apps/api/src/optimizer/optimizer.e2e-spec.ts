@@ -20,6 +20,7 @@ describe('Optimizer matches (e2e)', () => {
   let shipOwnerId: string;
   let portA: { id: string; name: string };
   let portB: { id: string; name: string };
+  let cargoOwnerAgent: any;
 
   async function register(
     agent: any,
@@ -80,7 +81,7 @@ describe('Optimizer matches (e2e)', () => {
     portA = ports[0];
     portB = ports[1];
 
-    const cargoOwnerAgent = request.agent(app.getHttpServer());
+    cargoOwnerAgent = request.agent(app.getHttpServer());
     const shipOwnerAgent = request.agent(app.getHttpServer());
 
     cargoOwnerId = await register(
@@ -222,6 +223,33 @@ describe('Optimizer matches (e2e)', () => {
       '/cargos/does-not-exist/matches',
     );
     expect(res.status).toBe(404);
+  });
+
+  it('hides matches for non-OPEN listings from non-owners but allows owner', async () => {
+    const cargo = await createCargo({ status: 'CLOSED' });
+    const ship = await createShip({ availableSpace: '1200.000' });
+    scoreBatch.mockResolvedValue([
+      {
+        cargoId: cargo.id,
+        shipId: ship.id,
+        utilizationPct: 50,
+        ballastNm: 1,
+        co2KgPerTonneMile: 0.01,
+        suggestedSpeedKnots: 12,
+        confidence: 0.5,
+        explanation: 'ok',
+      },
+    ]);
+
+    const anon = await request(app.getHttpServer()).get(
+      `/cargos/${cargo.id}/matches`,
+    );
+    expect(anon.status).toBe(404);
+
+    const owner = await cargoOwnerAgent.get(`/cargos/${cargo.id}/matches`);
+    expect(owner.status).toBe(200);
+    expect(owner.body).toHaveLength(1);
+    expect(owner.body[0].score).toMatchObject({ explanation: 'ok' });
   });
 
   it('returns ranked ship matches (symmetric) and supports refresh=1', async () => {
