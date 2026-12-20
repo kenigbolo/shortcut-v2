@@ -38,5 +38,10 @@ services:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
     ports: ["${WEB_PORT:-5173}:80"]
     depends_on: [api]
+  optimizer:
+    build:
+      context: .
+      dockerfile: apps/optimizer/Dockerfile
+    ports: ["${OPTIMIZER_PORT:-8000}:8000"]
 volumes:
   pgdata:
