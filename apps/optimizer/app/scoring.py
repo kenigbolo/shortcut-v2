@@ -55,9 +55,11 @@ def score(cargo: CargoInput, ship: ShipInput) -> ScoreResult:
         LONG_BALLAST_SPEED_KNOTS if ballast_nm > LONG_BALLAST_NM else DEFAULT_SPEED_KNOTS
     )
 
+    speed_factor = suggested_speed_knots / DEFAULT_SPEED_KNOTS
+    distance_factor = 1 + (ballast_nm / 500.0)
     co2_kg_per_tonne_mile = round(
-        BASE_CO2_KG_PER_TONNE_MILE * (suggested_speed_knots / DEFAULT_SPEED_KNOTS),
-        6,
+        BASE_CO2_KG_PER_TONNE_MILE * speed_factor * distance_factor,
+        4,
     )
 
     confidence = _confidence(cargo, ship)
@@ -66,7 +68,8 @@ def score(cargo: CargoInput, ship: ShipInput) -> ScoreResult:
         f"Utilization {utilization_pct:.1f}% based on cargo {cargo.weight}t "
         f"against ship space {ship.availableSpace}t. "
         f"Ballast distance {ballast_nm:.1f} nm from {ship.presentPort.name} to {cargo.presentPort.name} "
-        f"at suggested speed {suggested_speed_knots:.1f} knots."
+        f"at suggested speed {suggested_speed_knots:.1f} knots. "
+        f"CO2 estimate scaled by speed and ballast distance ({ballast_nm:.1f} nm)."
     )
 
     return ScoreResult(

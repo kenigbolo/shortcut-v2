@@ -73,3 +73,45 @@ def test_confidence_below_one_when_optional_fields_missing():
     result = score(cargo, ship)
 
     assert result.confidence < 1.0
+
+
+def test_co2_higher_when_ballast_distance_higher_same_speed():
+    # Both cases keep ballast <= 200nm so suggested speed stays 14.0 knots.
+    cargo = make_cargo(presentPort=PortInput(name="Shanghai", lat=31.2304, lon=121.4737))
+    near_ship = make_ship(
+        id="ship-near",
+        presentPort=PortInput(name="Shanghai", lat=31.2304, lon=121.4737),
+    )  # 0 nm ballast
+    far_ship = make_ship(
+        id="ship-far",
+        presentPort=PortInput(name="Ningbo", lat=29.8683, lon=121.5440),
+    )  # ~82 nm ballast
+
+    near = score(cargo, near_ship)
+    far = score(cargo, far_ship)
+
+    assert near.suggestedSpeedKnots == 14.0
+    assert far.suggestedSpeedKnots == 14.0
+    assert far.ballastNm > near.ballastNm
+    assert far.co2KgPerTonneMile > near.co2KgPerTonneMile
+
+
+def test_co2_higher_at_higher_speed():
+    # Shorter ballast stays at 14.0 knots; longer ballast crosses threshold to 12.0 knots.
+    cargo = make_cargo(presentPort=PortInput(name="Shanghai", lat=31.2304, lon=121.4737))
+    faster_ship = make_ship(
+        id="ship-fast",
+        presentPort=PortInput(name="NearNorth", lat=34.4, lon=121.4737),
+    )  # ~190 nm, speed 14
+    slower_ship = make_ship(
+        id="ship-slow",
+        presentPort=PortInput(name="FarNorth", lat=34.9, lon=121.4737),
+    )  # ~220 nm, speed 12
+
+    faster = score(cargo, faster_ship)
+    slower = score(cargo, slower_ship)
+
+    assert faster.suggestedSpeedKnots == 14.0
+    assert slower.suggestedSpeedKnots == 12.0
+    assert faster.suggestedSpeedKnots > slower.suggestedSpeedKnots
+    assert faster.co2KgPerTonneMile > slower.co2KgPerTonneMile
