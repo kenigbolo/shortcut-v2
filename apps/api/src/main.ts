@@ -11,7 +11,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.use(helmet());
   app.use(cookieParser());
-  const origins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  const origins = (process.env.CORS_ORIGIN || 'http://localhost:4400')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);

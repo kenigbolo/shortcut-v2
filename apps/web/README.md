@@ -7,7 +7,7 @@ Vue 3 + TypeScript SPA for Shortcut v2. Vite, Vue Router, Pinia, Tailwind CSS v4
 Run from the repository root so npm hoists into the workspace:
 
 ```bash
-npm run dev --workspace apps/web      # http://localhost:5173
+npm run dev --workspace apps/web      # http://localhost:4400
 npm run build --workspace apps/web    # vue-tsc + production bundle
 npm run test --workspace apps/web     # Vitest (jsdom, mocked API)
 ```

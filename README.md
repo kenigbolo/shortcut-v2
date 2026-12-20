@@ -86,7 +86,7 @@ uvicorn app.main:app --reload --port 8000
 # API uses OPTIMIZER_URL (default http://localhost:8000)
 ```
 
-Open http://localhost:5173.
+Open http://localhost:4400.
 
 ## Full stack via Docker
 
@@ -95,7 +95,7 @@ cp .env.example .env   # required — set JWT secrets before booting the API
 docker compose up --build
 ```
 
-- db `:5432` · redis `:6379` · api `:3000` · web `:5173` · optimizer `:8000`
+- db `:5432` · redis `:6379` · api `:3000` · web `:4400` · optimizer `:8000`
 - Migrations + seed (24 European short-sea ports, demo users and listings) run automatically on API boot.
 
 Port conflicts (e.g. another Postgres on 5432):

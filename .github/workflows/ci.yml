@@ -66,15 +66,15 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
-      - run: DB_PORT=5432 API_PORT=3000 WEB_PORT=5173 docker compose up -d --build
+      - run: DB_PORT=5432 API_PORT=3000 WEB_PORT=4400 docker compose up -d --build
         env:
           JWT_ACCESS_SECRET: ci-access-secret
           JWT_REFRESH_SECRET: ci-refresh-secret
-          CORS_ORIGIN: http://localhost:5173
+          CORS_ORIGIN: http://localhost:4400
       - run: |
           ready=0
           for i in $(seq 1 60); do
-            if curl -sf http://localhost:3000/ports >/dev/null && curl -sf http://localhost:5173/ >/dev/null; then
+            if curl -sf http://localhost:3000/ports >/dev/null && curl -sf http://localhost:4400/ >/dev/null; then
               ready=1
               echo "services ready"
               break
@@ -87,7 +87,7 @@ jobs:
             docker compose logs --tail=200
             exit 1
           fi
-      - run: E2E_BASE_URL=http://localhost:5173 npx playwright test
+      - run: E2E_BASE_URL=http://localhost:4400 npx playwright test
         working-directory: apps/web
       - run: docker compose down -v
         if: always()

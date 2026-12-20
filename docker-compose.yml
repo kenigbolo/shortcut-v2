@@ -22,7 +22,7 @@ services:
       DATABASE_URL: postgresql://shortcut:shortcut@db:5432/shortcut
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:4400}
       NODE_ENV: ${NODE_ENV:-production}
       PORT: "3000"
       RUN_SEED: "true"
@@ -36,7 +36,7 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
-    ports: ["${WEB_PORT:-5173}:80"]
+    ports: ["${WEB_PORT:-4400}:80"]
     depends_on: [api]
   optimizer:
     build:
