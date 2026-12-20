@@ -1,8 +1,8 @@
-# Shortcut v2 — M2 Bidding + M3 Ratings
+# Shortcut v2 — M2 Bidding + M3 Ratings + M3 Messaging
 
 Short-sea freight matching: cargo owners, ship owners and brokers share one market with transparent utilization and CO₂ scores.
 
-This repository is at the **M2 bidding** milestone, plus the **M3 ratings slice (slice 1)**: on top of M0's auth, profiles and ports and M1's cargo and ship-capacity listings, owners and counter-parties can run a two-sided reverse auction and turn the winning bid into a deal. After a deal is completed, either participant can leave a one-time 1–5 rating for the other participant, and profiles show an aggregate rating (average and count) only. Owners create, edit, view and cancel listings; everyone can browse and filter them; owners manage their own listings from `/my-listings` (now with **My bids** and **Deals** tabs). Detail pages show a live auction panel. Messaging/inbox and optimizer scoring are deferred (later M3/M4), as are broker-posted listings, payments and document upload.
+This repository is at the **M2 bidding** milestone, plus **M3 slice 1 (ratings)** and **M3 slice 2 (messaging + inbox)**: on top of M0's auth, profiles and ports and M1's cargo and ship-capacity listings, owners and counter-parties can run a two-sided reverse auction and turn the winning bid into a deal. After a deal is completed, either participant can leave a one-time 1–5 rating for the other participant, and profiles show an aggregate rating (average and count) only. Authenticated users can start 1:1 conversations (from a profile or a deal), read an inbox with unread counts, and exchange messages in a conversation thread. Owners create, edit, view and cancel listings; everyone can browse and filter them; owners manage their own listings from `/my-listings` (now with **My bids** and **Deals** tabs). Detail pages show a live auction panel. Optimizer scoring is deferred (later M4), as are broker-posted listings, payments and document upload.
 
 ## M2 bidding
 
@@ -17,7 +17,13 @@ This repository is at the **M2 bidding** milestone, plus the **M3 ratings slice 
 - After a deal reaches `COMPLETED`, either participant (buyer or seller) can submit one 1–5 rating for the other participant, with an optional comment. The ratee is derived server-side; duplicate ratings return 409 and non-participants cannot discover the deal via the rating endpoint (404). Only completed deals can be rated (400 otherwise).
 - Deal responses now include additive `myRating` and `canRate` fields so the web can show a "Rate counterparty" action or the submitted rating state. New endpoint: `POST /deals/:id/ratings`.
 - Public and own profiles expose an aggregate-only rating (`rating: { average, count }`, average rounded to one decimal, `null` when no ratings). Individual rating comments are stored but not shown publicly in this slice.
-- Messaging/inbox is deferred to the next M3 slice. No Redis, queue or Socket.IO was added.
+
+## M3 messaging + inbox (slice 2)
+
+- Authenticated users can start a 1:1 conversation with another user (from a public profile or from a deal they participate in). Conversations are unique per participant pair; creating an existing pair returns it (get-or-create). Self-conversations are rejected (400) and non-participants cannot read/send in a conversation (404).
+- The inbox lists the caller's conversations with the other participant, last message, last message time, and unread count. Opening a conversation marks the other participant's messages as read. Message body is trimmed and limited to 1–2000 characters.
+- New endpoints: `POST /conversations`, `GET /conversations` (inbox), `GET /conversations/:id` (messages), `POST /conversations/:id/messages`, `POST /conversations/:id/read`.
+- REST-only: no Socket.IO, no Redis pub/sub, no worker/queue. Messages are never exposed on public endpoints.
 
 ## Stack
 
@@ -42,7 +48,9 @@ This README and [`docs/superpowers/specs/2026-11-29-shortcut-v2-m2-bidding-desig
 - `/cargos/new`, `/ships/new` — role-gated create forms
 - `/cargos/:id/edit`, `/ships/:id/edit` — owner-only edit
 - `/my-listings` — signed-in owner's cargos and ships, plus **My bids** and **Deals** tabs with reject/complete/cancel actions
-- M0 routes remain: `/`, `/ports`, `/profile`, `/u/:id`, `/login`, `/register`
+- `/inbox` — signed-in inbox (conversations, last message, unread count)
+- `/conversations/:id` — signed-in 1:1 conversation thread (send/read)
+- M0 routes remain: `/`, `/ports`, `/profile`, `/u/:id`, `/login`, `/register` (profile/deal views include message entry points)
 
 ## Quick start — local dev
 
