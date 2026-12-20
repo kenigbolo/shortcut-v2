@@ -62,8 +62,14 @@ export class MessagesService {
         where: { id: dto.dealId },
         select: { id: true, buyerId: true, sellerId: true },
       });
-      if (!deal || (deal.buyerId !== userId && deal.sellerId !== userId)) {
-        // existence-hiding
+      if (
+        !deal ||
+        !(
+          (deal.buyerId === userId && deal.sellerId === dto.userId) ||
+          (deal.sellerId === userId && deal.buyerId === dto.userId)
+        )
+      ) {
+        // existence-hiding: missing deal, caller not participant, or target not counterparty
         throw new NotFoundException('Deal not found');
       }
       dealId = deal.id;
@@ -93,7 +99,7 @@ export class MessagesService {
               },
             })
           : existing;
-      return this.toConversationView(convo, userId, null, 0);
+      return this.hydrateConversationView(convo, userId);
     }
 
     try {
@@ -108,7 +114,7 @@ export class MessagesService {
           participantB: { select: USER_SUMMARY_SELECT },
         },
       });
-      return this.toConversationView(created, userId, null, 0);
+      return this.hydrateConversationView(created, userId);
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -124,7 +130,7 @@ export class MessagesService {
           },
         });
         if (!raced) throw error;
-        return this.toConversationView(raced, userId, null, 0);
+        return this.hydrateConversationView(raced, userId);
       }
       throw error;
     }
@@ -253,6 +259,39 @@ export class MessagesService {
       throw new NotFoundException('Conversation not found');
     }
     return conversation;
+  }
+
+  private async hydrateConversationView(
+    conversation: ConversationWithUsers,
+    viewerId: string,
+  ): Promise<ConversationView> {
+    const [last, unreadCount] = await Promise.all([
+      this.prisma.message.findFirst({
+        where: { conversationId: conversation.id },
+        orderBy: { createdAt: 'desc' },
+        select: { body: true, senderId: true, createdAt: true },
+      }),
+      this.prisma.message.count({
+        where: {
+          conversationId: conversation.id,
+          senderId: { not: viewerId },
+          readAt: null,
+        },
+      }),
+    ]);
+
+    return this.toConversationView(
+      conversation,
+      viewerId,
+      last
+        ? {
+            body: last.body,
+            senderId: last.senderId,
+            createdAt: last.createdAt.toISOString(),
+          }
+        : null,
+      unreadCount,
+    );
   }
 
   private toConversationView(

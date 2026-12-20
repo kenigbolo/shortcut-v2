@@ -200,6 +200,29 @@ describe('Conversations and messages (e2e)', () => {
     expect(sent.body.id).toEqual(expect.any(String));
     expect(sent.body.createdAt).toEqual(expect.any(String));
 
+    // get-or-create returns real view for existing conversation
+    const againAfterMsgA = await agentA
+      .post('/conversations')
+      .send({ userId: userB.id });
+    expect([200, 201]).toContain(againAfterMsgA.status);
+    expect(againAfterMsgA.body.id).toBe(convoId);
+    expect(againAfterMsgA.body.lastMessage).toMatchObject({
+      body: 'hello',
+      senderId: userA.id,
+    });
+    expect(againAfterMsgA.body.unreadCount).toBe(0);
+
+    const againAfterMsgB = await agentB
+      .post('/conversations')
+      .send({ userId: userA.id });
+    expect([200, 201]).toContain(againAfterMsgB.status);
+    expect(againAfterMsgB.body.id).toBe(convoId);
+    expect(againAfterMsgB.body.lastMessage).toMatchObject({
+      body: 'hello',
+      senderId: userA.id,
+    });
+    expect(againAfterMsgB.body.unreadCount).toBe(1);
+
     for (const body of [{ body: '' }, { body: '   ' }, { body: 'x'.repeat(2001) }]) {
       const bad = await agentA
         .post(`/conversations/${convoId}/messages`)
@@ -259,6 +282,33 @@ describe('Conversations and messages (e2e)', () => {
       .post('/conversations')
       .send({ userId: userA.id, dealId });
     expect(forbidden.status).toBe(404);
+
+    // A is a participant but target B is not the counterparty (C is) => 404
+    const res2 = await agentA.post('/cargos').send(validCargo());
+    expect(res2.status).toBe(201);
+    const auction2 = await prisma.auction.findFirst({
+      where: { cargoId: res2.body.id },
+    });
+    expect(auction2).not.toBeNull();
+    const bid2 = await agentC
+      .post(`/auctions/${auction2!.id}/bids`)
+      .send({ price: '900.00' });
+    expect(bid2.status).toBe(201);
+    await prisma.auction.update({
+      where: { id: auction2!.id },
+      data: { endsAt: new Date(Date.now() - HOUR_MS) },
+    });
+    await transitions.processDue(new Date());
+    const dealAC = await prisma.deal.findUnique({
+      where: { auctionId: auction2!.id },
+    });
+    expect(dealAC).not.toBeNull();
+    expect(dealAC!.buyerId).toBe(userC.id);
+
+    const wrongPair = await agentA
+      .post('/conversations')
+      .send({ userId: userB.id, dealId: dealAC!.id });
+    expect(wrongPair.status).toBe(404);
 
     const missingDeal = await agentA
       .post('/conversations')
