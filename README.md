@@ -22,7 +22,7 @@ This repository is at the **M2 bidding** milestone, plus **M3 slice 1 (ratings)*
 
 - Authenticated users can start a 1:1 conversation with another user (from a public profile or from a deal they participate in). Conversations are unique per participant pair; creating an existing pair returns it (get-or-create). Self-conversations are rejected (400) and non-participants cannot read/send in a conversation (404).
 - The inbox lists the caller's conversations with the other participant, last message, last message time, and unread count. Opening a conversation marks the other participant's messages as read. Message body is trimmed and limited to 1–2000 characters.
-- New endpoints: `POST /conversations`, `GET /conversations` (inbox), `GET /conversations/:id` (messages), `POST /conversations/:id/messages`, `POST /conversations/:id/read`.
+- New endpoints: `POST /conversations`, `GET /conversations` (inbox), `GET /conversations/:id/messages`, `POST /conversations/:id/messages`, `POST /conversations/:id/read`.
 - REST-only: no Socket.IO, no Redis pub/sub, no worker/queue. Messages are never exposed on public endpoints.
 
 ## Stack
