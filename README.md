@@ -1,8 +1,8 @@
-# Shortcut v2 — M2 Bidding + M3 Ratings + M3 Messaging
+# Shortcut v2 — M2 Bidding + M3 Ratings + M3 Messaging + M4 Optimizer
 
 Short-sea freight matching: cargo owners, ship owners and brokers share one market with transparent utilization and CO₂ scores.
 
-This repository is at the **M2 bidding** milestone, plus **M3 slice 1 (ratings)** and **M3 slice 2 (messaging + inbox)**: on top of M0's auth, profiles and ports and M1's cargo and ship-capacity listings, owners and counter-parties can run a two-sided reverse auction and turn the winning bid into a deal. After a deal is completed, either participant can leave a one-time 1–5 rating for the other participant, and profiles show an aggregate rating (average and count) only. Authenticated users can start 1:1 conversations (from a profile or a deal), read an inbox with unread counts, and exchange messages in a conversation thread. Owners create, edit, view and cancel listings; everyone can browse and filter them; owners manage their own listings from `/my-listings` (now with **My bids** and **Deals** tabs). Detail pages show a live auction panel. Optimizer scoring is deferred (later M4), as are broker-posted listings, payments and document upload.
+This repository is at the **M2 bidding** milestone, plus **M3 slice 1 (ratings)**, **M3 slice 2 (messaging + inbox)**, and the **M4 optimizer slice**: on top of M0's auth, profiles and ports and M1's cargo and ship-capacity listings, owners and counter-parties can run a two-sided reverse auction and turn the winning bid into a deal. After a deal is completed, either participant can leave a one-time 1–5 rating for the other participant, and profiles show an aggregate rating (average and count) only. Authenticated users can start 1:1 conversations (from a profile or a deal), read an inbox with unread counts, and exchange messages in a conversation thread. Owners create, edit, view and cancel listings; everyone can browse and filter them; owners manage their own listings from `/my-listings` (now with **My bids** and **Deals** tabs). Detail pages show a live auction panel and on-demand optimizer match recommendations. Broker-posted listings, payments and document upload remain deferred.
 
 ## M2 bidding
 
@@ -25,10 +25,18 @@ This repository is at the **M2 bidding** milestone, plus **M3 slice 1 (ratings)*
 - New endpoints: `POST /conversations`, `GET /conversations` (inbox), `GET /conversations/:id/messages`, `POST /conversations/:id/messages`, `POST /conversations/:id/read`.
 - REST-only: no Socket.IO, no Redis pub/sub, no worker/queue. Messages are never exposed on public endpoints.
 
+## M4 optimizer (slice)
+
+- On-demand match recommendations only: no Redis, no BullMQ, no worker, no Socket.IO. The optimizer is a stateless FastAPI service (`apps/optimizer`) exposing `GET /health`, `POST /v1/score` and `POST /v1/score/batch`.
+- Nest API computes top matches on request via `GET /cargos/:id/matches` and `GET /ships/:id/matches` (optional `refresh=1|true` to force recompute). Responses are `{ cargo|ship, score: ScoreResult|null }[]` ranked best-first (utilization desc, ballast asc, confidence desc). If the optimizer is unavailable or errors, the API falls back to candidates with `score: null` (the web shows "Score pending").
+- Match visibility follows listing visibility: `OPEN` listings are public; `CLOSED`/`CANCELLED` listing matches return 404 to non-owners/non-admins (same as detail).
+- Scores may be persisted as `MatchScore` rows (additive) keyed by the cargo/ship pair, with `ballastNm` mapped to the Prisma `ballastAvoided` field. Auth and existing endpoints are unchanged.
+
 ## Stack
 
 - **API:** NestJS 12 + Prisma 6 + PostgreSQL 16 + Redis 7 (Node 20)
 - **Web:** Vue 3 + TypeScript + Vite + Tailwind v4 + Pinia + Vue Router
+- **Optimizer:** FastAPI (Python 3.9+) — stateless scoring service, on-demand only
 - **Auth:** JWT in httpOnly, SameSite=strict cookies, bcrypt (cost 12), refresh-token rotation with reuse detection
 
 ## M1 API
@@ -69,6 +77,13 @@ npm run start:dev
 
 # 3. web (new terminal)
 cd apps/web && npm run dev
+
+# 4. optimizer (new terminal, optional — API falls back to score:null without it)
+cd apps/optimizer
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+uvicorn app.main:app --reload --port 8000
+# API uses OPTIMIZER_URL (default http://localhost:8000)
 ```
 
 Open http://localhost:5173.
@@ -80,7 +95,7 @@ cp .env.example .env   # required — set JWT secrets before booting the API
 docker compose up --build
 ```
 
-- db `:5432` · redis `:6379` · api `:3000` · web `:5173`
+- db `:5432` · redis `:6379` · api `:3000` · web `:5173` · optimizer `:8000`
 - Migrations + seed (24 European short-sea ports, demo users and listings) run automatically on API boot.
 
 Port conflicts (e.g. another Postgres on 5432):
@@ -111,7 +126,7 @@ npm run build --workspace apps/web    # type-check + production build
 cd apps/web && npm run test:e2e       # 3 Playwright smoke specs, needs a running stack
 ```
 
-CI runs API build/unit/e2e and web unit/build on every push or PR. The smoke job starts the Compose stack and runs every spec in `apps/web/e2e/` (generic, cargo and bidding smoke).
+CI runs API build/unit/e2e, web unit/build, and optimizer pytest on every push or PR. The smoke job starts the Compose stack and runs every spec in `apps/web/e2e/` (generic, cargo and bidding smoke).
 
 ## Environment
 
@@ -121,8 +136,9 @@ See the root `.env.example`; copy it to `apps/api/.env` for local API runs as sh
 
 ```
 apps/
-  api/   NestJS + Prisma
-  web/   Vue 3 SPA
+  api/         NestJS + Prisma
+  optimizer/   FastAPI scoring service
+  web/         Vue 3 SPA
 ```
 
 ## License
