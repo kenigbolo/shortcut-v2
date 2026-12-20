@@ -12,8 +12,8 @@ vi.mock('@/api/client', () => ({
   authApi: { register: vi.fn(), login: vi.fn(), logout: vi.fn() },
   usersApi: { me: vi.fn(), updateProfile: vi.fn(), publicProfile: vi.fn() },
   portsApi: { list: vi.fn() },
-  cargosApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
-  shipsApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
+  cargosApi: { list: vi.fn(), get: vi.fn(), matches: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
+  shipsApi: { list: vi.fn(), get: vi.fn(), matches: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
   auctionsApi: { get: vi.fn(), eventsUrl: vi.fn(() => 'http://localhost/events') },
   bidsApi: { place: vi.fn(), update: vi.fn(), withdraw: vi.fn(), mine: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
@@ -83,6 +83,7 @@ describe('ship detail view', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     vi.mocked(shipsApi.get).mockResolvedValue(response(ship))
+    vi.mocked(shipsApi.matches).mockResolvedValue(response([]))
     vi.mocked(shipsApi.cancel).mockResolvedValue(response({ ...ship, status: 'CANCELLED' }))
   })
 
@@ -104,7 +105,7 @@ describe('ship detail view', () => {
     expect(wrapper.text()).toContain('9500.50')
     expect(wrapper.text()).toContain('@ada')
     expect(wrapper.text()).toContain('OPEN')
-    expect(wrapper.text()).toContain('Score pending')
+    expect(wrapper.text()).toContain('Recommended cargo')
   })
 
   it('shows an open destination when the listing has no planned port', async () => {
@@ -171,7 +172,7 @@ describe('ship detail view', () => {
     expect(shipsApi.cancel).not.toHaveBeenCalled()
   })
 
-  it('mounts the auction panel above the match score when an auction exists', async () => {
+  it('mounts the auction panel above match recommendations when an auction exists', async () => {
     vi.stubGlobal(
       'EventSource',
       class {
@@ -191,13 +192,39 @@ describe('ship detail view', () => {
     vi.mocked(shipsApi.get).mockResolvedValue(response({ ...ship, auction }))
     vi.mocked(auctionsApi.get).mockResolvedValue(response(auction))
     vi.mocked(bidsApi.mine).mockResolvedValue(response([]))
+    vi.mocked(shipsApi.matches).mockResolvedValue(
+      response([
+        {
+          cargo: {
+            id: 'cargo-1',
+            ownerId: 'user-1',
+            weight: '120.500',
+            volume: null,
+            density: null,
+            type: 'BULK',
+            presentPort: { id: 'port-1', name: 'Lisbon', country: 'PT' },
+            destinationPort: { id: 'port-2', name: 'Rotterdam', country: 'NL' },
+            arrivalDate: '2026-12-10T00:00:00.000Z',
+            status: 'OPEN',
+            description: null,
+            createdAt: '2026-11-20T10:00:00.000Z',
+            updatedAt: '2026-11-20T10:00:00.000Z',
+            owner: { id: 'user-1', username: 'ada' },
+            auction: null,
+          },
+          score: null,
+        },
+      ]),
+    )
 
     const { wrapper } = await render()
 
     const panel = wrapper.find('[data-testid="auction-panel"]')
     expect(panel.exists()).toBe(true)
     const html = wrapper.html()
-    expect(html.indexOf('data-testid="auction-panel"')).toBeLessThan(html.indexOf('Match score'))
+    expect(html.indexOf('data-testid="auction-panel"')).toBeLessThan(
+      html.indexOf('Recommended cargo'),
+    )
     expect(wrapper.text()).toContain('Score pending')
     vi.unstubAllGlobals()
   })
@@ -205,6 +232,45 @@ describe('ship detail view', () => {
   it('omits the auction panel when the listing has no auction', async () => {
     const { wrapper } = await render()
     expect(wrapper.find('[data-testid="auction-panel"]').exists()).toBe(false)
+  })
+
+  it('loads match recommendations on mount and refreshes on demand', async () => {
+    vi.mocked(shipsApi.matches).mockResolvedValue(
+      response([
+        {
+          cargo: {
+            id: 'cargo-1',
+            ownerId: 'user-1',
+            weight: '120.500',
+            volume: null,
+            density: null,
+            type: 'BULK',
+            presentPort: { id: 'port-1', name: 'Lisbon', country: 'PT' },
+            destinationPort: { id: 'port-2', name: 'Rotterdam', country: 'NL' },
+            arrivalDate: '2026-12-10T00:00:00.000Z',
+            status: 'OPEN',
+            description: null,
+            createdAt: '2026-11-20T10:00:00.000Z',
+            updatedAt: '2026-11-20T10:00:00.000Z',
+            owner: { id: 'user-1', username: 'ada' },
+            auction: null,
+          },
+          score: null,
+        },
+      ]),
+    )
+    const { wrapper } = await render()
+
+    expect(shipsApi.matches).toHaveBeenCalledWith('ship-1', false)
+    expect(wrapper.text()).toContain('Recommended cargo')
+    expect(wrapper.text()).toContain('Score pending')
+
+    const refresh = wrapper.findAll('button').find((b) => b.text().includes('Refresh'))
+    expect(refresh).toBeDefined()
+    await refresh!.trigger('click')
+    await flushPromises()
+
+    expect(shipsApi.matches).toHaveBeenCalledWith('ship-1', true)
   })
 
   it('offers a retry when the detail request fails', async () => {

@@ -4,16 +4,18 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AuctionPanel from '@/components/AuctionPanel.vue'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
-import ScorePending from '@/components/ScorePending.vue'
+import MatchRecommendations from '@/components/MatchRecommendations.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import Toast from '@/components/Toast.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useCargoStore } from '@/stores/cargo'
+import { useMatchStore } from '@/stores/matches'
 
 const route = useRoute()
 const router = useRouter()
 const cargoStore = useCargoStore()
+const matchStore = useMatchStore()
 const auth = useAuthStore()
 
 const id = computed(() => String(route.params.id))
@@ -53,6 +55,11 @@ function formatDate(value: string): string {
 
 function load(): void {
   void cargoStore.fetchOne(id.value)
+  void matchStore.fetchCargoMatches(id.value)
+}
+
+function refreshMatches(): void {
+  void matchStore.fetchCargoMatches(id.value, true)
 }
 
 async function cancel(): Promise<void> {
@@ -220,15 +227,17 @@ onMounted(load)
             :owner-id="listing.ownerId"
             :auction-id="listing.auction.id"
           />
-
-          <BaseCard padding="lg">
-            <h2 class="text-sm font-bold uppercase tracking-[0.12em] text-muted">Match score</h2>
-            <div class="mt-4"><ScorePending /></div>
-            <p class="mt-3 text-xs leading-relaxed text-muted">
-              Scoring arrives with the optimizer. Your listing is still visible to counterparties.
-            </p>
-          </BaseCard>
         </div>
+      </div>
+
+      <div class="mt-4">
+        <MatchRecommendations
+          kind="cargo"
+          :items="matchStore.cargoMatches"
+          :loading="matchStore.loading"
+          :error="matchStore.error"
+          @refresh="refreshMatches"
+        />
       </div>
     </template>
   </section>

@@ -15,11 +15,12 @@ vi.mock('@/api/client', () => ({
   cargosApi: {
     list: vi.fn(),
     get: vi.fn(),
+    matches: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     cancel: vi.fn(),
   },
-  shipsApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
+  shipsApi: { list: vi.fn(), get: vi.fn(), matches: vi.fn(), create: vi.fn(), update: vi.fn(), cancel: vi.fn() },
   auctionsApi: { get: vi.fn(), eventsUrl: vi.fn(() => 'http://localhost/events') },
   bidsApi: { place: vi.fn(), update: vi.fn(), withdraw: vi.fn(), mine: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
@@ -88,6 +89,7 @@ describe('cargo detail view', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     vi.mocked(cargosApi.get).mockResolvedValue(response(cargo))
+    vi.mocked(cargosApi.matches).mockResolvedValue(response([]))
     vi.mocked(cargosApi.cancel).mockResolvedValue(response({ ...cargo, status: 'CANCELLED' }))
   })
 
@@ -108,7 +110,7 @@ describe('cargo detail view', () => {
     expect(wrapper.text()).toContain('Palletised machinery')
     expect(wrapper.text()).toContain('@ada')
     expect(wrapper.text()).toContain('OPEN')
-    expect(wrapper.text()).toContain('Score pending')
+    expect(wrapper.text()).toContain('Recommended ships')
   })
 
   it('shows edit and cancel actions only to the owner', async () => {
@@ -164,7 +166,7 @@ describe('cargo detail view', () => {
     expect(cargosApi.cancel).not.toHaveBeenCalled()
   })
 
-  it('mounts the auction panel above the match score when an auction exists', async () => {
+  it('mounts the auction panel above match recommendations when an auction exists', async () => {
     vi.stubGlobal(
       'EventSource',
       class {
@@ -184,13 +186,40 @@ describe('cargo detail view', () => {
     vi.mocked(cargosApi.get).mockResolvedValue(response({ ...cargo, auction }))
     vi.mocked(auctionsApi.get).mockResolvedValue(response(auction))
     vi.mocked(bidsApi.mine).mockResolvedValue(response([]))
+    vi.mocked(cargosApi.matches).mockResolvedValue(
+      response([
+        {
+          ship: {
+            id: 'ship-1',
+            ownerId: 'user-2',
+            grossTonne: '25000.000',
+            deadWeight: '40000.000',
+            imo: null,
+            type: 'BULK_CARRIER',
+            presentPort: { id: 'port-1', name: 'Lisbon', country: 'PT' },
+            destinationPort: null,
+            departureDate: '2026-12-10T00:00:00.000Z',
+            availableSpace: '30000.000',
+            price: null,
+            status: 'OPEN',
+            createdAt: '2026-11-20T10:00:00.000Z',
+            updatedAt: '2026-11-21T10:00:00.000Z',
+            owner: { id: 'user-2', username: 'bob' },
+            auction: null,
+          },
+          score: null,
+        },
+      ]),
+    )
 
     const { wrapper } = await render()
 
     const panel = wrapper.find('[data-testid="auction-panel"]')
     expect(panel.exists()).toBe(true)
     const html = wrapper.html()
-    expect(html.indexOf('data-testid="auction-panel"')).toBeLessThan(html.indexOf('Match score'))
+    expect(html.indexOf('data-testid="auction-panel"')).toBeLessThan(
+      html.indexOf('Recommended ships'),
+    )
     expect(wrapper.text()).toContain('Score pending')
     vi.unstubAllGlobals()
   })
@@ -198,6 +227,46 @@ describe('cargo detail view', () => {
   it('omits the auction panel when the listing has no auction', async () => {
     const { wrapper } = await render()
     expect(wrapper.find('[data-testid="auction-panel"]').exists()).toBe(false)
+  })
+
+  it('loads match recommendations on mount and refreshes on demand', async () => {
+    vi.mocked(cargosApi.matches).mockResolvedValue(
+      response([
+        {
+          ship: {
+            id: 'ship-1',
+            ownerId: 'user-2',
+            grossTonne: '25000.000',
+            deadWeight: '40000.000',
+            imo: null,
+            type: 'BULK_CARRIER',
+            presentPort: { id: 'port-1', name: 'Lisbon', country: 'PT' },
+            destinationPort: { id: 'port-2', name: 'Rotterdam', country: 'NL' },
+            departureDate: '2026-12-10T00:00:00.000Z',
+            availableSpace: '30000.000',
+            price: null,
+            status: 'OPEN',
+            createdAt: '2026-11-20T10:00:00.000Z',
+            updatedAt: '2026-11-21T10:00:00.000Z',
+            owner: { id: 'user-2', username: 'bob' },
+            auction: null,
+          },
+          score: null,
+        },
+      ]),
+    )
+    const { wrapper } = await render()
+
+    expect(cargosApi.matches).toHaveBeenCalledWith('cargo-1', false)
+    expect(wrapper.text()).toContain('Recommended ships')
+    expect(wrapper.text()).toContain('Score pending')
+
+    const refresh = wrapper.findAll('button').find((b) => b.text().includes('Refresh'))
+    expect(refresh).toBeDefined()
+    await refresh!.trigger('click')
+    await flushPromises()
+
+    expect(cargosApi.matches).toHaveBeenCalledWith('cargo-1', true)
   })
 
   it('offers a retry when the detail request fails', async () => {

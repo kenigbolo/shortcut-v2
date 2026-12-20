@@ -375,6 +375,31 @@ export interface ShipFilters {
 }
 
 /* ------------------------------------------------------------------ */
+/* Optimizer: match recommendations                                    */
+/* ------------------------------------------------------------------ */
+
+export interface MatchScoreView {
+  utilizationPct: number | null
+  ballastNm: number | null
+  co2KgPerTonneMile: number | null
+  suggestedSpeedKnots: number | null
+  confidence: number | null
+  explanation: string | null
+  /** ISO 8601 string (JSON transport of the API's DateTime). */
+  computedAt: string | null
+}
+
+export interface CargoMatch {
+  ship: Ship
+  score: MatchScoreView | null
+}
+
+export interface ShipMatch {
+  cargo: Cargo
+  score: MatchScoreView | null
+}
+
+/* ------------------------------------------------------------------ */
 /* Messaging: conversations and messages                               */
 /* ------------------------------------------------------------------ */
 

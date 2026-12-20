@@ -6,6 +6,7 @@ import type {
   BidView,
   Cargo,
   CargoFilters,
+  CargoMatch,
   ConversationView,
   CreateCargoPayload,
   CreateConversationPayload,
@@ -25,6 +26,7 @@ import type {
   RegisterPayload,
   Ship,
   ShipFilters,
+  ShipMatch,
   UpdateBidPayload,
   UpdateCargoPayload,
   UpdateShipPayload,
@@ -156,6 +158,10 @@ export const cargosApi = {
   /** Filters are passed straight to axios; `undefined` keys are left unset. */
   list: (filters: CargoFilters = {}) => api.get<ListingResponse<Cargo>>('/cargos', { params: filters }),
   get: (id: string) => api.get<Cargo>(`/cargos/${encodeURIComponent(id)}`),
+  matches: (id: string, refresh = false) =>
+    api.get<CargoMatch[]>(`/cargos/${encodeURIComponent(id)}/matches`, {
+      params: refresh ? { refresh: '1' } : undefined,
+    }),
   create: (payload: CreateCargoPayload) => api.post<Cargo>('/cargos', payload),
   update: (id: string, patch: UpdateCargoPayload) =>
     api.patch<Cargo>(`/cargos/${encodeURIComponent(id)}`, patch),
@@ -222,6 +228,10 @@ export const shipsApi = {
   /** Filters are passed straight to axios; `undefined` keys are left unset. */
   list: (filters: ShipFilters = {}) => api.get<ListingResponse<Ship>>('/ships', { params: filters }),
   get: (id: string) => api.get<Ship>(`/ships/${encodeURIComponent(id)}`),
+  matches: (id: string, refresh = false) =>
+    api.get<ShipMatch[]>(`/ships/${encodeURIComponent(id)}/matches`, {
+      params: refresh ? { refresh: '1' } : undefined,
+    }),
   create: (payload: CreateShipPayload) => api.post<Ship>('/ships', payload),
   update: (id: string, patch: UpdateShipPayload) =>
     api.patch<Ship>(`/ships/${encodeURIComponent(id)}`, patch),
