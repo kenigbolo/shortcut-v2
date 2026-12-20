@@ -1,4 +1,4 @@
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/
@@ -8,7 +8,7 @@ WORKDIR /app/apps/api
 RUN npx prisma generate
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=builder /app/package.json /app/package-lock.json ./
@@ -20,4 +20,4 @@ RUN chown -R node:node /app
 USER node
 WORKDIR /app/apps/api
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma migrate deploy && if [ \\"$RUN_SEED\\" = \\"true\\" ]; then npx prisma db seed; fi && node dist/main"]
+CMD sh -c 'npx prisma migrate deploy && if [ "$RUN_SEED" = "true" ]; then npx prisma db seed; fi && node dist/main'

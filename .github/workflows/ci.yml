@@ -62,10 +62,21 @@ jobs:
           JWT_REFRESH_SECRET: ci-refresh-secret
           CORS_ORIGIN: http://localhost:5173
       - run: |
+          ready=0
           for i in $(seq 1 60); do
-            curl -sf http://localhost:3000/ports >/dev/null && curl -sf http://localhost:5173/ >/dev/null && break
+            if curl -sf http://localhost:3000/ports >/dev/null && curl -sf http://localhost:5173/ >/dev/null; then
+              ready=1
+              echo "services ready"
+              break
+            fi
             sleep 2
           done
+          if [ "$ready" -ne 1 ]; then
+            echo "services did not become ready in time"
+            docker compose ps
+            docker compose logs --tail=200
+            exit 1
+          fi
       - run: E2E_BASE_URL=http://localhost:5173 npx playwright test
         working-directory: apps/web
       - run: docker compose down -v
